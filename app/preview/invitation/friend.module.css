@@ -1,0 +1,16 @@
+.scene {min-height:100svh;display:grid;place-items:center;padding:clamp(14px,4vw,44px);font-family:var(--font-manrope),sans-serif;background:radial-gradient(ellipse at 20% 0,#fff,#eff8fe)}
+.frame {background:#ffffffd9;max-width:450px;width:100%;padding:clamp(20px,5vw,35px);border-radius:28px;box-shadow:0 20px 60px #2538470e;border:1px solid white}
+.frame header,.frame small {font-size:.77rem;line-height:1.5;display:block;color:#5a5d60}
+.frame header {display:flex;justify-content:space-between;align-items:center;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#805538;margin-bottom:28px}
+.frame h1 {font-size:clamp(2rem,8vw,2.5rem);font-weight:650;margin-bottom:14px;line-height:1.08;text-wrap:balance}
+.frame p {line-height:1.55;color:#535759;font-size:.95rem;margin-bottom:18px}
+.note {padding:16px 18px;border-radius:20px 20px 20px 4px;background:#eff8fe;line-height:1.55;font-size:.94rem;margin-bottom:18px}
+.note small {font-weight:750;margin-bottom:6px;color:#805538}
+.gift {display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:linear-gradient(118deg,#b6b9bb,#fff 27%,#dadada 58%,#f2f2f2);padding:16px 18px;border-radius:16px;box-shadow:0 8px 16px #3331;margin:18px 0 24px;font-weight:750}
+.gift strong {font-size:2rem;letter-spacing:-.04em;padding-right:16px;border-right:1px dashed #5557}
+.frame button {width:100%;border:0;min-height:52px;border-radius:40px;color:white;background:var(--ink);font-weight:700;padding:10px}
+.frame button+button {background:transparent;color:var(--ink)}
+.frame button:focus-visible {outline:3px solid #805538;outline-offset:2px}
+.frame button:active {opacity:.85}
+@media(prefers-reduced-motion:no-preference){.gift {animation:lift .38s cubic-bezier(.22,1,.36,1) both}}
+@keyframes lift {from{opacity:0;transform:translateY(7px) rotate(-1deg)}}
