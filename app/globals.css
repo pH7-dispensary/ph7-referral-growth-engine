@@ -268,3 +268,44 @@ h1 { font-size:clamp(36px,9vw,58px); letter-spacing:-.055em; line-height:1.02; m
 .friend-markets strong {margin-left:auto;font-size:18px;color:#285a45}
 .friend-terms {font-size:14px;margin:16px 0 22px}
 @media(prefers-reduced-motion:reduce){.friend-markets label{transition:none}}
+
+/* Founder console — currency-specific wallet and campaign amounts */
+.admin-wallets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,265px),1fr));
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-wallets .admin-panel { margin: 0; min-width: 0; overflow-wrap: anywhere }
+.admin-wallets h2 { font-size: clamp(22px,2vw,32px); letter-spacing: -.04em }
+.admin-wallets dl { margin: 16px 0 0; font-size: 13px }
+.admin-wallets dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--admin-line);
+}
+.admin-wallets dd { margin: 0; font-weight: 750 }
+.admin-wallets a { color: #30654f; font-weight: 650; text-decoration: underline; text-underline-offset: 3px }
+.admin-terms { margin: 14px 0; font-size: 14px; font-variant-numeric: tabular-nums }
+.admin-terms div {
+  display: grid;
+  grid-template-columns: 3em minmax(0,1fr);
+  gap: 4px 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--admin-line);
+  overflow-wrap: anywhere;
+}
+.admin-terms small { grid-column: 2 }
+.admin-terms p { margin: 10px 0; font-size: 13px; line-height: 1.5 }
+.admin-referral-filters { grid-template-columns: repeat(4,minmax(0,1fr)) }
+.admin-payout-filters { grid-template-columns: repeat(2,minmax(0,260px)) auto; justify-content: start }
+.admin-referral-filters :is(label,input,select) { min-width: 0 }
+@media(max-width: 1100px) {
+  .admin-referral-filters { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@media(max-width: 720px) {
+  .admin-referral-filters, .admin-payout-filters, .admin-wallets { grid-template-columns: minmax(0,1fr) }
+}

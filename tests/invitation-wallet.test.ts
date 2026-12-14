@@ -5,7 +5,8 @@ import { DatabaseAttributionService } from "@/lib/funnel/database-attribution";
 import { getPostgresExecutor,resetPostgresExecutorForTest } from "@/lib/persistence/node-postgres";
 import { PostgresOperationalRepository } from "@/lib/persistence/operations-postgres";
 import { getPostgresPatientPortalData } from "@/lib/portal/postgres-data";
-import { money } from "@/lib/domain/currency";
+import { getFounderDashboardData } from "@/lib/admin/data";
+import { currencies, money } from "@/lib/domain/currency";
 import { buildPatientPortalData } from "@/lib/portal/data";
 import type { LedgerEntry } from "@/lib/domain/types";
 
@@ -27,7 +28,7 @@ describe.skipIf(process.env.PH7_WALLET_TEST!=="local")("local invite to cash",()
       const mac=(value:string)=>createHmac("sha256",key).update(value).digest("hex");
       const call=(body:string,sig=mac("invite.v1."+body))=>invitation(new Request("https://refer.ph7.health/api/invitations",{method:"POST",body,headers:{"x-invitation-signature":sig}}),sql,key);
       const number=()=>BigInt("0x"+randomBytes(7).toString("hex")).toString();
-      for(const currency of ["GBP","EUR","AUD"]) {
+      for(const currency of currencies) {
         const patient=(currency==="AUD"?"pat_au_":"pat_eu_")+number();
         const request=(action:string)=>JSON.stringify({patient,action,currency,nonce:randomBytes(16).toString("hex"),at:Date.now()});
         const body=request("invite");
@@ -62,12 +63,23 @@ describe.skipIf(process.env.PH7_WALLET_TEST!=="local")("local invite to cash",()
         const payout={referralUserId:id,payoutAccountId:account,amountMinor:1000,idempotencyKey:randomUUID()};
         await expect(repo.requestPayout({...payout,currency:currency==="GBP"?"EUR":"GBP"})).rejects.toThrow();
         const paid=await repo.requestPayout({...payout,currency:attribution.economics.currency});
+        const filters = {currency, voucherCurrency, payoutStatus:"REQUESTED"} as const;
+        const admin=await getFounderDashboardData(filters,sql);
+        expect(admin.referrals).toMatchObject([{currency,voucherCurrency,publicAttributionId:attribution.attributionId}]);
+        expect(admin.payouts).toMatchObject([{currency,id:paid.id,availableBalanceMinor:1000,amountMinor:1000}]);
+        expect(admin.balances.find(row=>row.currency===currency)).toMatchObject({available:1000,requested:1000,paid:0});
+        const other=await getFounderDashboardData({...filters,currency:voucherCurrency,voucherCurrency:"AUD"},sql);
+        expect(other.payouts).toEqual([]);
+        expect(other.referralCount).toBe(0);
         await repo.markPayoutPaid(paid.id,randomUUID());
         expect((await portal())?.availableBalanceMinor).toBe(0);
         await repo.processWebhook({...event,eventId:randomUUID(),eventType:"consultation.refunded"});
         expect((await portal())?.availableBalanceMinor).toBe(-1000);
         const rows=await sql.query<{currency:string}>("SELECT DISTINCT currency FROM reward_ledger WHERE referral_user_id=$1",[id]);
         expect(rows.rows).toEqual([{currency}]);
+        const updated=await getFounderDashboardData(filters,sql);
+        expect(updated.payouts).toEqual([]);
+        expect(updated.balances.find(row=>row.currency===currency)).toMatchObject({available:-1000,requested:0,paid:1000});
       }
     } finally { await resetPostgresExecutorForTest(); }
   },30000);

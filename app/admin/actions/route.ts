@@ -1,3 +1,4 @@
+import { isCurrency } from "@/lib/domain/currency";
 import { NextResponse } from "next/server";
 import { adminLoginOriginAllowed } from "@/lib/auth/admin-login-policy";
 import { assertSessionCsrf, currentAdminSession } from "@/lib/auth/server";
@@ -29,7 +30,13 @@ export async function POST(request:Request){
     }
     if(action==="payout.paid"){
       if(form.get("confirmation")!=="MARK_PAID")throw new Error("Confirmation required."); const payoutId=uuid(form.get("payoutId"));
-      await markPayoutPaid(actor,payoutId,`admin:payout:paid:${payoutId}`); return NextResponse.redirect(destination("/admin?tab=payouts&result=payout-paid"),{status:303});
+      await markPayoutPaid(actor,payoutId,`admin:payout:paid:${payoutId}`);
+      // Return filters affect navigation only. The debit uses the stored request currency.
+      const next = destination("/admin?tab=payouts&result=payout-paid");
+      const currency = form.get("returnCurrency");
+      if (isCurrency(currency)) next.searchParams.set("currency",currency);
+      if (form.get("returnStatus")==="REQUESTED") next.searchParams.set("payoutStatus","REQUESTED");
+      return NextResponse.redirect(next,{status:303});
     }
     if(action==="fraud.flag"){
       const referralId=uuid(form.get("referralId")); const type=String(form.get("type")) as FraudType; if(!fraudTypes.has(type))throw new Error("Invalid fraud type.");
