@@ -1,3 +1,4 @@
+import { isCurrency, type Currency } from "@/lib/domain/currency";
 import "server-only";
 
 import { randomUUID } from "node:crypto";
@@ -12,6 +13,7 @@ export type FraudDecision = "APPROVED" | "REJECTED" | "INVESTIGATING";
 export interface RuntimeCampaign { id: string; version: number; active: boolean; friendIncentiveMinor: number; referrerRewardMinor: number; holdingPeriodDays: number; }
 export interface OperationalAuditActor { readonly adminUserId: string; readonly requestId?: string; }
 export interface PayoutRequestCommand {
+  currency?: Currency;
   referralUserId: string; amountMinor: number; idempotencyKey: string;
   payoutAccountId?: string;
   bankDetails?: { accountHolderName: string; ibanEncrypted: Buffer; ibanLast4: string };
@@ -41,13 +43,15 @@ export class PostgresOperationalRepository {
     });
   }
   async requestPayout(input: PayoutRequestCommand, actor?: OperationalAuditActor) {
+    const currency = input.currency ?? "EUR";
+    if (!isCurrency(currency)) throw Error("Invalid wallet");
     if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0 || !input.idempotencyKey) throw new Error("Payout amount is unavailable.");
     for (let attempt = 0; ; attempt++) {
       try { return await this.sql.transaction(async tx => {
         await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [input.referralUserId]);
-        const existing = await tx.query<{ id: string; status: string; referral_user_id: string; amount_minor: string; payout_account_id: string }>("SELECT id,status,referral_user_id,amount_minor,payout_account_id FROM payout_requests WHERE idempotency_key=$1", [input.idempotencyKey]);
+        const existing = await tx.query<{ id: string; status: string; referral_user_id: string; amount_minor: string; payout_account_id: string; currency:Currency }>("SELECT id,status,referral_user_id,amount_minor,payout_account_id,currency FROM payout_requests WHERE idempotency_key=$1", [input.idempotencyKey]);
         if (existing.rows[0]) {
-          if (existing.rows[0].referral_user_id !== input.referralUserId || Number(existing.rows[0].amount_minor) !== input.amountMinor) throw new Error("Payout request does not match.");
+          if (existing.rows[0].currency !== currency || existing.rows[0].referral_user_id !== input.referralUserId || Number(existing.rows[0].amount_minor) !== input.amountMinor) throw new Error("Payout request does not match.");
           const account=(await tx.query<{iban_last4:string}>("SELECT iban_last4 FROM payout_accounts WHERE id=$1 AND referral_user_id=$2",[existing.rows[0].payout_account_id,input.referralUserId])).rows[0];
           if (!account) throw new Error("Payout account is unavailable.");
           return { id: existing.rows[0].id, status: existing.rows[0].status, accountMask:`•••• ${account.iban_last4}` };
@@ -59,8 +63,8 @@ export class PostgresOperationalRepository {
           if (review.rows[0]) throw new Error("Withdrawal requires review.");
         }
         const balance = await tx.query<{ balance: string }>(`SELECT
-          COALESCE((SELECT SUM(amount_minor) FROM reward_ledger WHERE referral_user_id=$1 AND status='EFFECTIVE'),0)
-          - COALESCE((SELECT SUM(amount_minor) FROM payout_requests WHERE referral_user_id=$1 AND status='REQUESTED'),0) AS balance`, [input.referralUserId]);
+          COALESCE((SELECT SUM(amount_minor) FROM reward_ledger WHERE referral_user_id=$1 AND currency=$2 AND status='EFFECTIVE'),0)
+          - COALESCE((SELECT SUM(amount_minor) FROM payout_requests WHERE referral_user_id=$1 AND currency=$2 AND status='REQUESTED'),0) AS balance`, [input.referralUserId,currency]);
         if (input.amountMinor > Number(balance.rows[0].balance)) throw new Error("Payout amount is unavailable.");
         let accountId = input.payoutAccountId;
         let accountMask: string;
@@ -74,7 +78,7 @@ export class PostgresOperationalRepository {
           if (!account.rows[0]) throw new Error("Payout account is unavailable.");
           accountMask=`•••• ${account.rows[0].iban_last4}`;
         }
-        const payout = (await tx.query<{ id: string; status: string }>("INSERT INTO payout_requests(referral_user_id,payout_account_id,amount_minor,idempotency_key) VALUES ($1,$2,$3,$4) RETURNING id,status", [input.referralUserId, accountId, input.amountMinor, input.idempotencyKey])).rows[0];
+        const payout = (await tx.query<{ id: string; status: string }>("INSERT INTO payout_requests(referral_user_id,payout_account_id,amount_minor,idempotency_key,currency) VALUES ($1,$2,$3,$4,$5) RETURNING id,status", [input.referralUserId, accountId, input.amountMinor, input.idempotencyKey,currency])).rows[0];
         await this.audit(tx, "PAYOUT_REQUESTED", "payout_request", payout.id, actor);
         return {...payout,accountMask};
       }); } catch (error) {
@@ -85,15 +89,15 @@ export class PostgresOperationalRepository {
   async markPayoutPaid(payoutId: string, idempotencyKey: string, actor?: OperationalAuditActor) {
     for (let attempt=0; ; attempt++) {
       try { return await this.sql.transaction(async tx => {
-        const row = (await tx.query<{referral_user_id:string;amount_minor:string;status:string}>("SELECT referral_user_id,amount_minor,status FROM payout_requests WHERE id=$1 FOR UPDATE",[payoutId])).rows[0];
+        const row = (await tx.query<{referral_user_id:string;amount_minor:string;status:string;currency:Currency}>("SELECT referral_user_id,amount_minor,status,currency FROM payout_requests WHERE id=$1 FOR UPDATE",[payoutId])).rows[0];
         if (!row) throw new Error("Payout does not exist.");
         if (row.status === "PAID") return {id:payoutId,status:row.status};
         if (row.status !== "REQUESTED") throw new Error("Payout cannot be marked paid.");
         await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))",[row.referral_user_id]);
         if ((await tx.query("SELECT id FROM referrals WHERE referrer_user_id=$1 AND status='FRAUD_REVIEW' LIMIT 1",[row.referral_user_id])).rows[0]) throw new Error("Payout requires fraud review.");
-        const balance = (await tx.query<{balance:string}>("SELECT COALESCE(SUM(amount_minor),0)::text AS balance FROM reward_ledger WHERE referral_user_id=$1 AND status='EFFECTIVE'",[row.referral_user_id])).rows[0];
+        const balance = (await tx.query<{balance:string}>("SELECT COALESCE(SUM(amount_minor),0)::text AS balance FROM reward_ledger WHERE referral_user_id=$1 AND currency=$2 AND status='EFFECTIVE'",[row.referral_user_id,row.currency])).rows[0];
         if (Number(row.amount_minor) > Number(balance.balance)) throw new Error("Payout balance is unavailable.");
-        const debit = await tx.query<{id:string}>("INSERT INTO reward_ledger(referral_user_id,payout_request_id,type,amount_minor,idempotency_key) VALUES ($1,$2,'PAYOUT',$3,$4) ON CONFLICT DO NOTHING RETURNING id",[row.referral_user_id,payoutId,-Number(row.amount_minor),idempotencyKey]);
+        const debit = await tx.query<{id:string}>("INSERT INTO reward_ledger(referral_user_id,payout_request_id,type,amount_minor,idempotency_key,currency) VALUES ($1,$2,'PAYOUT',$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id",[row.referral_user_id,payoutId,-Number(row.amount_minor),idempotencyKey,row.currency]);
         if (!debit.rows[0]) throw new Error("Payout debit could not be recorded.");
         await tx.query("UPDATE payout_requests SET status='PAID',paid_at=now() WHERE id=$1",[payoutId]);
         await this.audit(tx,"PAYOUT_PAID","payout_request",payoutId,actor);
@@ -122,6 +126,9 @@ export class PostgresOperationalRepository {
     });
   }
   /**
+   * Legacy checkout requires EUR for the campaign base amount and applies
+   * its integer minor units directly. Never send the inviter's wallet currency
+   * as the friend's checkout currency. No FX conversion occurs here.
    * Read-only: the friend incentive snapshotted on an attribution when the
    * friend followed the referral link. Never consults the current campaign, so
    * later admin changes cannot alter an existing referral's economics.
@@ -132,7 +139,7 @@ export class PostgresOperationalRepository {
     | { status: "self_referral" }
   > {
     const result = await this.sql.query<{ friend_incentive_minor: number | string; currency: "EUR"; referrer_patient_reference: string | null }>(
-      "SELECT a.friend_incentive_minor, a.currency, ru.patient_reference AS referrer_patient_reference FROM referral_attributions a JOIN referral_codes rc ON rc.id=a.referral_code_id JOIN referral_users ru ON ru.id=rc.referral_user_id WHERE a.public_id=$1",
+      "SELECT a.friend_incentive_minor, a.voucher_base_currency AS currency, ru.patient_reference AS referrer_patient_reference FROM referral_attributions a JOIN referral_codes rc ON rc.id=a.referral_code_id JOIN referral_users ru ON ru.id=rc.referral_user_id WHERE a.public_id=$1",
       [attributionPublicId],
     );
     const row = result.rows[0];
@@ -147,7 +154,7 @@ export class PostgresOperationalRepository {
         [input.eventId, input.eventType, input.payloadHash ?? "verified-webhook"],
       );
       if (!claimed.rows[0]) return { duplicate: true, unknownAttribution: false };
-      const source = await tx.query<{ attribution_id: string; referrer_user_id: string; referrer_patient_reference: string; campaign_id: string; campaign_version: number; programme_settings_version: number; friend_incentive_minor: number; referrer_reward_minor: number; currency: "EUR"; qualification_event: "consultation.paid"; holding_period_days: number; reward_cap_minor: number | null }>(
+      const source = await tx.query<{ attribution_id: string; referrer_user_id: string; referrer_patient_reference: string; campaign_id: string; campaign_version: number; programme_settings_version: number; friend_incentive_minor: number; referrer_reward_minor: number; currency: Currency; qualification_event: "consultation.paid"; holding_period_days: number; reward_cap_minor: number | null }>(
         "SELECT a.id AS attribution_id, rc.referral_user_id AS referrer_user_id, ru.patient_reference AS referrer_patient_reference, a.campaign_id, a.campaign_version, a.programme_settings_version, a.friend_incentive_minor, a.referrer_reward_minor, a.currency, a.qualification_event, a.holding_period_days, a.reward_cap_minor FROM referral_attributions a JOIN referral_codes rc ON rc.id=a.referral_code_id JOIN referral_users ru ON ru.id=rc.referral_user_id WHERE a.public_id=$1",
         [input.attributionPublicId],
       );

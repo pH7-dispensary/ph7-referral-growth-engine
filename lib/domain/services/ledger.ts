@@ -28,9 +28,10 @@ export class LedgerService {
   }): Promise<LedgerEntry> {
     const existing = await repository.findLedgerEntryByKey(input.idempotencyKey);
     if (existing) return existing;
+    const referral = input.referralId ? await repository.findReferral(input.referralId) : null;
     const entry: LedgerEntry = Object.freeze({
       id: randomUUID(), referralId: input.referralId ?? null, payoutRequestId: input.payoutRequestId ?? null,
-      type: input.type, amountMinor: input.amountMinor, currency: "EUR", status: "EFFECTIVE",
+      type: input.type, amountMinor: input.amountMinor, currency: referral?.economics.currency ?? "EUR", status: "EFFECTIVE",
       idempotencyKey: input.idempotencyKey, effectiveAt: new Date(), createdAt: new Date(),
     });
     await repository.appendLedgerEntry(entry);

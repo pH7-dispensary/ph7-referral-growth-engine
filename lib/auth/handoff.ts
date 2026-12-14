@@ -1,3 +1,4 @@
+import { isCurrency } from "@/lib/domain/currency";
 import "server-only";
 
 import { createHmac } from "node:crypto";
@@ -20,6 +21,7 @@ export class HandoffRejectedError extends Error {
 interface JwtHeader { alg?: unknown; typ?: unknown; }
 interface JwtClaims {
   iss?: unknown;
+  currency?: unknown;
   patient_reference?: unknown;
   email_hash?: unknown;
   issued_at?: unknown;
@@ -106,7 +108,8 @@ export function validateHandoffClaims(claims: JwtClaims, issuer: string, now: Da
   if (expires <= current) throw new HandoffRejectedError("EXPIRED_HANDOFF");
   if (expires <= issued) throw new HandoffRejectedError("INVALID_HANDOFF_WINDOW");
   if (expires - issued > maximumLifetimeSeconds * 1_000) throw new HandoffRejectedError("HANDOFF_TTL_TOO_LONG");
-  return { patientReference, emailHash, issuer, issuedAt, expiresAt, nonce };
+  if (claims.currency !== undefined && !isCurrency(claims.currency)) throw new HandoffRejectedError("CURRENCY");
+  return { ...(isCurrency(claims.currency) ? {currency:claims.currency} : {}), patientReference, emailHash, issuer, issuedAt, expiresAt, nonce };
 }
 
 function verifiedRemoteClaims(payload: Record<string, unknown>, issuer: string, now: Date, maximumLifetimeSeconds: number): VerifiedPatientHandoff {

@@ -1,11 +1,11 @@
 import type { PatientPortalData } from "@/lib/portal/data";
-import { formatEuro } from "@/lib/portal/format";
+import { money } from "@/lib/domain/currency";
 import { presentReferralStatus } from "@/lib/portal/status";
 
 export function ReferralSummary({ referral, patientLabel }: { referral: PatientPortalData["referrals"][number]; patientLabel: string }) {
   const status = presentReferralStatus(referral.status);
   const credit = referral.ledgerCredit;
-  const amount = formatEuro(credit?.amountMinor ?? referral.economics.referrerRewardMinor);
+  const amount = money(credit?.amountMinor ?? referral.economics.referrerRewardMinor,referral.economics.currency);
   const reward = referral.hasLedgerReversal ? "Reward reversed"
     : referral.status === "PAID_OUT" ? `${amount} paid`
     : referral.status === "FRAUD_REVIEW" ? `${amount} under review`

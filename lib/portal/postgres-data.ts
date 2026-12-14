@@ -1,3 +1,4 @@
+import { type Currency, isCurrency } from "@/lib/domain/currency";
 import "server-only";
 
 import type { LedgerEntry, Referral, ReferralStatus } from "@/lib/domain/types";
@@ -14,10 +15,11 @@ function asDate(value: Date | string): Date {
 export async function getPostgresPatientPortalData(
   sql: SqlExecutor,
   referralUserId: string,
+  selected?: string,
 ): Promise<PatientPortalData | null> {
   const [code, programme, referrals, ledger, payouts, account] = await Promise.all([
-    sql.query<{ code: string }>(
-      "SELECT code FROM referral_codes WHERE referral_user_id=$1 AND is_active=true LIMIT 1",
+    sql.query<{ code: string; reward_currency:Currency|null }>(
+      "SELECT code,reward_currency FROM referral_codes JOIN referral_users ON referral_users.id=referral_codes.referral_user_id WHERE referral_user_id=$1 AND is_active=true LIMIT 1",
       [referralUserId],
     ),
     sql.query<{
@@ -43,7 +45,7 @@ export async function getPostgresPatientPortalData(
       programme_settings_version: number;
       friend_incentive_minor: string | number;
       referrer_reward_minor: string | number;
-      currency: "EUR";
+      currency: import("@/lib/domain/currency").Currency;
       qualification_event: "consultation.paid";
       holding_period_days: number;
       reward_cap_minor: string | number | null;
@@ -70,13 +72,14 @@ export async function getPostgresPatientPortalData(
     ),
     sql.query<{
       id: string;
+      currency:Currency;
       amount_minor: string | number;
       status: PortalPayoutHistoryItem["status"];
       requested_at: Date | string;
       paid_at: Date | string | null;
       iban_last4: string;
     }>(
-      `SELECT p.id, p.amount_minor, p.status, p.requested_at, p.paid_at, a.iban_last4
+      `SELECT p.id, p.currency, p.amount_minor, p.status, p.requested_at, p.paid_at, a.iban_last4
        FROM payout_requests p
        JOIN payout_accounts a ON a.id=p.payout_account_id AND a.referral_user_id=p.referral_user_id
        WHERE p.referral_user_id=$1
@@ -120,10 +123,14 @@ export async function getPostgresPatientPortalData(
     createdAt: asDate(row.createdAt),
   }));
 
-  const totals = buildPatientPortalData(referralModels, ledgerRows);
+  const currency = code.rows[0].reward_currency ?? "EUR";
+  const wallets = [...new Set([currency, ...ledgerRows.map(r => r.currency), ...payouts.rows.map(r => r.currency)])];
+  const wallet = isCurrency(selected) && wallets.includes(selected) ? selected : currency;
+  const totals = buildPatientPortalData(referralModels.filter(r => r.economics.currency === wallet), ledgerRows.filter(r => r.currency === wallet));
+  const requests = payouts.rows.filter(r => r.currency === wallet);
   return {
-    ...totals,
-    withdrawableBalanceMinor: Math.max(0, totals.availableBalanceMinor - payouts.rows.filter(row => row.status === "REQUESTED").reduce((sum,row) => sum + toMinorUnits(row.amount_minor,"requested withdrawal"),0)),
+    ...totals, currency, wallet, wallets,
+    withdrawableBalanceMinor: Math.max(0, totals.availableBalanceMinor - requests.filter(row => row.status === "REQUESTED").reduce((sum,row) => sum + toMinorUnits(row.amount_minor,"requested withdrawal"),0)),
     withdrawalUnderReview: referralModels.some(row=>row.status==="FRAUD_REVIEW"),
     payoutAccount: account.rows[0] ? { id: account.rows[0].id, accountMask: `•••• ${account.rows[0].iban_last4}` } : undefined,
     syntheticPatientName: "pH7 patient",
@@ -134,7 +141,7 @@ export async function getPostgresPatientPortalData(
     currentRewardMinor: toMinorUnits(campaign.referrer_reward_minor, "current reward"),
     holdingPeriodDays: campaign.holding_period_days,
     minimumWithdrawalMinor: toMinorUnits(campaign.minimum_withdrawal_minor ?? 0, "minimum withdrawal"),
-    payouts: payouts.rows.map((row) => ({
+    payouts: requests.map((row) => ({
       id: row.id,
       amountMinor: toMinorUnits(row.amount_minor, "payout amount"),
       status: row.status,

@@ -15,6 +15,9 @@ export interface PortalPayoutHistoryItem {
 }
 
 export interface PatientPortalData {
+  currency?: import("@/lib/domain/currency").Currency;
+  wallet?: import("@/lib/domain/currency").Currency;
+  wallets?: import("@/lib/domain/currency").Currency[];
   syntheticPatientName: string;
   displayName: string;
   environmentLabel?: string;
@@ -57,6 +60,7 @@ const syntheticLedger: LedgerEntry[] = [
 ];
 
 export function buildPatientPortalData(referrals: PatientPortalData["referrals"], ledger: LedgerEntry[]): Pick<PatientPortalData, "currentRewardMinor" | "availableBalanceMinor" | "pendingBalanceMinor" | "totalEarnedMinor" | "referrals"> {
+  if (new Set(ledger.map(entry => entry.currency)).size > 1) throw Error("Cannot total mixed currencies");
   const effective = sumMinorUnits(ledger.filter((entry) => entry.status === "EFFECTIVE").map((entry) => entry.amountMinor), "effective ledger amount");
   const pending = sumMinorUnits(ledger.filter((entry) => entry.status === "PENDING" && entry.type === "CREDIT").map((entry) => entry.amountMinor), "pending ledger amount");
   const earned = sumMinorUnits(ledger.filter((entry) => entry.type === "CREDIT" && entry.status !== "VOID").map((entry) => entry.amountMinor), "earned ledger amount");

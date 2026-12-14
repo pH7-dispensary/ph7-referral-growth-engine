@@ -51,3 +51,15 @@ export async function requestDevelopmentPayout(
   // Phase 3 intentionally discards sensitive values after validation. Phase 6 will persist encrypted payout data transactionally.
   return { status: "success", message: "Your development withdrawal request is ready for review." };
 }
+
+export async function chooseRewardMarket(form:FormData) {
+  const session=await currentPatientSession();
+  if (!hasPatientAccess(session)) return;
+  const csrf=form.get("csrfToken");
+  assertSessionCsrf("PATIENT",session,typeof csrf==="string"?csrf:undefined);
+  const currency=form.get("market");
+  if (currency!=="GBP" && currency!=="EUR") return;
+  await getPostgresExecutor().query(`UPDATE referral_users SET reward_currency=$1
+    WHERE id=$2 AND reward_currency IS NULL AND patient_reference ~ '^pat_eu_[1-9][0-9]*$'`,[currency,session.referralUserId]);
+  revalidatePath("/portal");
+}

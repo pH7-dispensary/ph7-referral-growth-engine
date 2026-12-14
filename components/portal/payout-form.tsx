@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { PayoutActionState } from "@/lib/portal/actions";
-import { formatEuro } from "@/lib/portal/format";
+import { money, type Currency } from "@/lib/domain/currency";
 import { withdrawalPresentation } from "@/lib/portal/withdrawal";
 import { maskIban } from "@/lib/portal/payout";
 
@@ -12,6 +12,7 @@ async function unavailablePayoutAction(): Promise<PayoutActionState> {
 }
 
 export function PayoutForm({
+  currency="EUR",
   availableBalanceMinor,
   minimumWithdrawalMinor,
   action,
@@ -21,6 +22,7 @@ export function PayoutForm({
   csrfToken,
   underReview,
 }: {
+  currency?:Currency;
   availableBalanceMinor: number;
   minimumWithdrawalMinor: number;
   action?: (previousState: PayoutActionState, formData: FormData) => Promise<PayoutActionState>;
@@ -30,8 +32,9 @@ export function PayoutForm({
   csrfToken?: string;
   underReview?: boolean;
 }) {
+  const amount = (minor:number) => money(minor,currency);
   const hasAction = Boolean(action);
-  const { canRequest: canWithdraw, reason: disabledReason } = withdrawalPresentation(availableBalanceMinor, minimumWithdrawalMinor, hasAction, underReview);
+  const { canRequest: canWithdraw, reason: disabledReason } = withdrawalPresentation(availableBalanceMinor, minimumWithdrawalMinor, hasAction, underReview,currency);
   const [state, formAction, isPending] = useActionState(action ?? unavailablePayoutAction, initialPayoutActionState);
   const [newAccount, setNewAccount] = useState(!savedAccount);
   const [submittedMask, setSubmittedMask] = useState("");
@@ -46,9 +49,9 @@ export function PayoutForm({
     return <div className="payout-unavailable">
       <p className="eyebrow">Withdrawals</p>
       <h2>Your cash is safely held.</h2>
-      <p><strong>{formatEuro(availableBalanceMinor)} available cash.</strong> Online withdrawals are not available yet.</p>
+      <p><strong>{amount(availableBalanceMinor)} available cash.</strong> Online withdrawals are not available yet.</p>
       <p className="form-note">pH7 reviews payouts manually. Your balance remains recorded, and you can follow existing requests in payout history.</p>
-      {minimumWithdrawalMinor > 0 ? <p className="form-note">Minimum withdrawal: {formatEuro(minimumWithdrawalMinor)}.</p> : null}
+      {minimumWithdrawalMinor > 0 ? <p className="form-note">Minimum withdrawal: {amount(minimumWithdrawalMinor)}.</p> : null}
     </div>;
   }
   if (state.status === "success") return <div ref={confirmationRef} className="payout-confirmation" role="status" aria-live="polite" tabIndex={-1}>
@@ -62,6 +65,7 @@ export function PayoutForm({
       const iban = new FormData(event.currentTarget).get("iban");
       setSubmittedMask(typeof iban === "string" ? maskIban(iban) : savedAccount?.accountMask ?? "");
     }}>
+      <input type="hidden" name="currency" value={currency}/>
       <input type="hidden" name="requestKey" defaultValue={requestKey ?? ""} />
       <input type="hidden" name="csrfToken" value={csrfToken ?? ""} />
       <div className="form-heading">
@@ -69,7 +73,7 @@ export function PayoutForm({
           <p className="eyebrow">Withdrawal</p>
           <h2>Withdraw cash</h2>
         </div>
-        <span>{formatEuro(availableBalanceMinor)} available</span>
+        <span>{amount(availableBalanceMinor)} available</span>
       </div>
       <p className="form-note">We’ll send your available referral cash to this bank account.</p>
       <p className="form-note">{note ?? "pH7 reviews withdrawal requests manually before payment."}</p>
@@ -90,11 +94,11 @@ export function PayoutForm({
       <label>
         Withdrawal amount
         <select defaultValue={String(availableBalanceMinor)} disabled={isPending || !canWithdraw} name="amountMinor">
-          <option value={String(availableBalanceMinor)}>{formatEuro(availableBalanceMinor)} — available cash</option>
-          {minimumWithdrawalMinor < availableBalanceMinor ? <option value={String(minimumWithdrawalMinor)}>{formatEuro(minimumWithdrawalMinor)} — minimum withdrawal</option> : null}
+          <option value={String(availableBalanceMinor)}>{amount(availableBalanceMinor)} — available cash</option>
+          {minimumWithdrawalMinor < availableBalanceMinor ? <option value={String(minimumWithdrawalMinor)}>{amount(minimumWithdrawalMinor)} — minimum withdrawal</option> : null}
         </select>
       </label>
-      <p id="withdrawal-eligibility" className="form-note">{canWithdraw ? `Minimum withdrawal: ${formatEuro(minimumWithdrawalMinor)}.` : disabledReason}</p>
+      <p id="withdrawal-eligibility" className="form-note">{canWithdraw ? `Minimum withdrawal: ${amount(minimumWithdrawalMinor)}.` : disabledReason}</p>
       <button className="button button-dark button-full" disabled={isPending || !canWithdraw} type="submit" aria-describedby="withdrawal-eligibility">
         {isPending ? "Requesting withdrawal…" : "Confirm withdrawal"}
       </button>

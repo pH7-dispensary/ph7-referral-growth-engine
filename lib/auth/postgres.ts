@@ -38,8 +38,8 @@ export class PostgresAuthRepository implements AuthRepository {
       );
       if (!nonce.rows[0]) throw new Error("Handoff nonce has already been consumed.");
       const user = await tx.query<{ id: string }>(
-        "INSERT INTO referral_users (patient_reference,email_hash) VALUES ($1,$2) ON CONFLICT (patient_reference) DO UPDATE SET email_hash=EXCLUDED.email_hash RETURNING id",
-        [input.handoff.patientReference, input.handoff.emailHash],
+        "INSERT INTO referral_users (patient_reference,email_hash,reward_currency) VALUES ($1,$2,$3) ON CONFLICT (patient_reference) DO UPDATE SET email_hash=EXCLUDED.email_hash,reward_currency=COALESCE(EXCLUDED.reward_currency,referral_users.reward_currency) RETURNING id",
+        [input.handoff.patientReference, input.handoff.emailHash, input.handoff.currency ?? (input.handoff.patientReference.startsWith("pat_au_")?"AUD":null)],
       );
       const referralUserId = user.rows[0]?.id;
       if (!referralUserId) throw new Error("Referral user could not be resolved.");
@@ -87,7 +87,7 @@ export class PostgresAuthRepository implements AuthRepository {
     return result.rows[0]?.code ?? null;
   }
 
-  private async ensureActiveReferralCode(sql: SqlExecutor, referralUserId: string): Promise<string> {
+  async ensureActiveReferralCode(sql: SqlExecutor, referralUserId: string): Promise<string> {
     await sql.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`referral-code:${referralUserId}`]);
     const existing = await sql.query<{ code: string }>("SELECT code FROM referral_codes WHERE referral_user_id=$1 AND is_active=true LIMIT 1", [referralUserId]);
     if (existing.rows[0]?.code) return existing.rows[0].code;
