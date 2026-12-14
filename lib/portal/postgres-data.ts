@@ -17,7 +17,7 @@ export async function getPostgresPatientPortalData(
   referralUserId: string,
   selected?: string,
 ): Promise<PatientPortalData | null> {
-  const [code, programme, referrals, ledger, payouts, account] = await Promise.all([
+  const [code, programme, referrals, ledger, payouts] = await Promise.all([
     sql.query<{ code: string; reward_currency:Currency|null }>(
       "SELECT code,reward_currency FROM referral_codes JOIN referral_users ON referral_users.id=referral_codes.referral_user_id WHERE referral_user_id=$1 AND is_active=true LIMIT 1",
       [referralUserId],
@@ -77,16 +77,15 @@ export async function getPostgresPatientPortalData(
       status: PortalPayoutHistoryItem["status"];
       requested_at: Date | string;
       paid_at: Date | string | null;
-      iban_last4: string;
+      iban_last4: string; account_id:string; format:number;
     }>(
-      `SELECT p.id, p.currency, p.amount_minor, p.status, p.requested_at, p.paid_at, a.iban_last4
+      `SELECT p.id, p.currency, p.amount_minor, p.status, p.requested_at, p.paid_at, a.iban_last4, a.id AS account_id, get_byte(a.iban_encrypted,0) AS format
        FROM payout_requests p
        JOIN payout_accounts a ON a.id=p.payout_account_id AND a.referral_user_id=p.referral_user_id
        WHERE p.referral_user_id=$1
        ORDER BY p.created_at DESC`,
       [referralUserId],
     ),
-    sql.query<{ id: string; iban_last4: string }>("SELECT id,iban_last4 FROM payout_accounts WHERE referral_user_id=$1 ORDER BY created_at DESC LIMIT 1", [referralUserId]),
   ]);
 
   const referralCode = code.rows[0]?.code;
@@ -128,11 +127,19 @@ export async function getPostgresPatientPortalData(
   const wallet = isCurrency(selected) && wallets.includes(selected) ? selected : currency;
   const totals = buildPatientPortalData(referralModels.filter(r => r.economics.currency === wallet), ledgerRows.filter(r => r.currency === wallet));
   const requests = payouts.rows.filter(r => r.currency === wallet);
+  let savedAccount:{account_id:string;iban_last4:string}|undefined=requests.find(row=>(wallet==="EUR"?[1]:wallet==="GBP"?[1,2]:[3]).includes(row.format));
+  // Before wallet localisation, a saved IBAN could predate its first euro withdrawal.
+  if (!savedAccount && wallet==="EUR") {
+    savedAccount=(await sql.query<{account_id:string;iban_last4:string}>(`SELECT id AS account_id,iban_last4
+      FROM payout_accounts a WHERE a.referral_user_id=$1 AND get_byte(a.iban_encrypted,0)=1
+      AND NOT EXISTS(SELECT 1 FROM payout_requests p WHERE p.payout_account_id=a.id)
+      ORDER BY a.created_at DESC LIMIT 1`,[referralUserId])).rows[0];
+  }
   return {
     ...totals, currency, wallet, wallets,
     withdrawableBalanceMinor: Math.max(0, totals.availableBalanceMinor - requests.filter(row => row.status === "REQUESTED").reduce((sum,row) => sum + toMinorUnits(row.amount_minor,"requested withdrawal"),0)),
     withdrawalUnderReview: referralModels.some(row=>row.status==="FRAUD_REVIEW"),
-    payoutAccount: account.rows[0] ? { id: account.rows[0].id, accountMask: `•••• ${account.rows[0].iban_last4}` } : undefined,
+    payoutAccount: savedAccount ? { id:savedAccount.account_id, accountMask: `•••• ${savedAccount.iban_last4}` } : undefined,
     syntheticPatientName: "pH7 patient",
     displayName: "there",
     referralCode,

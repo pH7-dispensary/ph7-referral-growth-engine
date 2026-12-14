@@ -1,3 +1,5 @@
+import { requestPatientCashPayout } from "@/lib/portal/patient-payout";
+import {decryptDestination} from "@/lib/portal/payout-encryption";
 import { randomBytes,createHmac,randomUUID } from "node:crypto";
 import { describe,expect,it } from "vitest";
 import { invitation } from "@/lib/funnel/invitation";
@@ -62,11 +64,23 @@ describe.skipIf(process.env.PH7_WALLET_TEST!=="local")("local invite to cash",()
         const account=(await sql.query<{id:string}>("INSERT INTO payout_accounts(referral_user_id,account_holder_name,iban_encrypted,iban_last4) VALUES ($1,'Test','test','1234') RETURNING id",[id])).rows[0].id;
         const payout={referralUserId:id,payoutAccountId:account,amountMinor:1000,idempotencyKey:randomUUID()};
         await expect(repo.requestPayout({...payout,currency:currency==="GBP"?"EUR":"GBP"})).rejects.toThrow();
-        const paid=await repo.requestPayout({...payout,currency:attribution.economics.currency});
+        const user={kind:"PATIENT" as const,referralUserId:id,id:randomUUID(),tokenHash:"test",csrfTokenHash:"test",expiresAt:new Date(Date.now()+60000),invalidatedAt:null};
+        process.env.PAYOUT_DATA_ENCRYPTION_KEY=randomBytes(32).toString("hex");
+        const form=new FormData();
+        form.set("currency",currency);form.set("amountMinor","1000");form.set("requestKey",randomUUID());
+        form.set("accountHolderName","Synthetic holder");
+        if(currency==="EUR") form.set("iban","GB82WEST12345698765432");
+        else {form.set("method",currency==="GBP"?"UK":"AU");form.set("routing","001002");form.set("number","00123456");}
+        const paid=await requestPatientCashPayout(sql,user,form);
+        expect((await requestPatientCashPayout(sql,user,form)).id).toBe(paid.id);
+        const stored=(await sql.query<{iban_encrypted:Buffer}>("SELECT a.iban_encrypted FROM payout_accounts a JOIN payout_requests p ON p.payout_account_id=a.id WHERE p.id=$1",[paid.id])).rows[0];
+        const method=currency==="GBP"?"UK":currency==="AUD"?"AU":"IBAN";
+        expect(decryptDestination(stored.iban_encrypted,id).method).toBe(method);
+        expect((await portal())?.payoutAccount?.accountMask).toBe(currency==="EUR"?"•••• 5432":"•••• 3456");
         const filters = {currency, voucherCurrency, payoutStatus:"REQUESTED"} as const;
         const admin=await getFounderDashboardData(filters,sql);
         expect(admin.referrals).toMatchObject([{currency,voucherCurrency,publicAttributionId:attribution.attributionId}]);
-        expect(admin.payouts).toMatchObject([{currency,id:paid.id,availableBalanceMinor:1000,amountMinor:1000}]);
+        expect(admin.payouts).toMatchObject([{currency,destination:currency==="GBP"?"UK account":currency==="AUD"?"Australian account":"IBAN",id:paid.id,availableBalanceMinor:1000,amountMinor:1000}]);
         expect(admin.balances.find(row=>row.currency===currency)).toMatchObject({available:1000,requested:1000,paid:0});
         const other=await getFounderDashboardData({...filters,currency:voucherCurrency,voucherCurrency:"AUD"},sql);
         expect(other.payouts).toEqual([]);

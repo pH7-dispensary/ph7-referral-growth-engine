@@ -1,37 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
+import s from "./friend.module.css";
 
-export default function Friend({id}: {id: string}) {
-  const [state, setState] = useState<"ready"|"busy"|"done"|"failed">("ready");
-  async function accept() {
-    setState("busy");
-    try {
-      const response = await fetch("/preview/invitation/event", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"continue", id}), signal:AbortSignal.timeout(8000),
-      });
-      setState(response.status === 204 ? "done" : "failed");
-    } catch { setState("failed"); }
-  }
-  return <main className="entry-shell">
-    <section className="entry-card" aria-live="polite">
-      <span className="brand"><Image src="http://127.0.0.1:3417/ph7-official-logo.svg" alt="pH7" className="ph7-logo" width={104} height={59} unoptimized/></span>
-      <p className="eyebrow">pH7 Refer · Test invitation</p>
-      {state === "done" ? <>
-        <h1>Invitation confirmed</h1>
-        <p className="entry-copy">Thanks for taking a look. You can close this tab and return to the first one.</p>
-      </> : <>
-        <h1>You’re invited to pH7</h1>
-        <p className="entry-copy">Continue to let your friend know you received their invitation. You don’t need to sign up or buy anything.</p>
-        {state === "failed" && <p role="alert">We couldn’t confirm this invitation. Try again or ask for a new link.</p>}
-        <button className="button button-dark button-full" onClick={accept} disabled={state === "busy"}>
-          {state === "busy" ? "Confirming…" : state === "failed" ? "Try again" : "Continue to pH7"}
-        </button>
-        <p className="development-note">Prefer to skip it? Just close this tab.</p>
+type Letter={name:string;message:string;country:string;voucher:boolean;via:string};
+export default function Friend({id}: {id:string}) {
+  const [letter,setLetter]=useState<Letter>();
+  const [status,setStatus]=useState<"loading"|"ready"|"saved"|"dismissed"|"error">("loading");
+  const [retry,again]=useState(0);
+  useEffect(()=>{
+    let stopped=false;
+    fetch("/preview/invitation/event",{method:"POST",headers:{"Content-Type":"application/json"},
+      cache:"no-store",body:JSON.stringify({action:"read",ticket:id}),signal:AbortSignal.timeout(8000)})
+      .then(response=>response.json()).then(data=>{if (!stopped) {setLetter(data);setStatus("ready");}})
+      .catch(()=>{if (!stopped) setStatus("error");});
+    return ()=>{stopped=true;};
+  },[id,retry]);
+  return <main className={s.scene}>
+    <section className={s.frame} aria-live="polite">
+      <header><Image src="http://127.0.0.1:3417/ph7-official-logo.svg" alt="pH7" width={58} height={33} unoptimized/>Test inbox</header>
+      {status==="loading" && <p>Opening invitation…</p>}
+      {status==="error" && <><h1>Invitation unavailable</h1><p>Check the local preview or ask for a new test invitation.</p>
+        <button onClick={()=>{setStatus("loading");again(n=>n+1);}}>Try again</button></>}
+      {letter && status==="ready" && <>
+        <h1>A welcome from a friend</h1>
+        <p>Explore online consultations with pH7. There’s no obligation to book.</p>
+        <div className={s.note}><small>{letter.via} · {letter.country}</small>{letter.message}</div>
+        {letter.voucher ? <div className={s.gift}><strong>€10</strong><div>Welcome voucher<small>Portugal · Test only</small></div></div> :
+          <p>Welcome vouchers aren’t available in {letter.country==="United Kingdom"?"the ":""}{letter.country} yet.</p>}
+        <button onClick={()=>setStatus("saved")}>Keep test invitation</button>
+        <button onClick={()=>setStatus("dismissed")}>No thanks</button>
+        <small>Your choice stays on this screen. No real vouchers or rewards.</small>
       </>}
-      <p className="development-note">Local simulation only. No accounts or rewards are created.</p>
+      {letter && (status==="saved" || status==="dismissed") && <>
+        <h1>{status==="saved"?"Invitation kept":"All done"}</h1>
+        <p>{status==="saved"?"This preview ends here. No account or booking was created.":"You can close this tab. Your friend won’t be notified."}</p>
+        <button onClick={()=>setStatus("ready")}>View invitation again</button>
+      </>}
     </section>
   </main>;
 }
