@@ -65,8 +65,9 @@ describe("friend-funnel presentation", () => {
     const resolution = service().resolveOffer("PH7-AVA-72", now);
     if (resolution.kind !== "available") throw new Error("Expected synthetic offer");
     const markup = renderToStaticMarkup(<FriendFunnel offer={resolution.offer} />);
-    expect(markup).toContain("£10 · €10 · A$10");
-    expect(markup).toContain("first eligible consultation");
+    for (const value of ["£10","€10","A$10"]) expect(markup).toContain(value);
+    expect(markup).toContain("redemption is currently unavailable");
+    expect(markup).toContain("first consultation");
     expect(markup).toContain("Continue to pH7");
     expect(markup).not.toContain("synthetic-ava");
     // Only the approved public brand artwork may be external. Navigation and

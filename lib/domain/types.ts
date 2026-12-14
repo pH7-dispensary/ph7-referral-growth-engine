@@ -13,6 +13,7 @@ export interface EconomicsSnapshot {
   readonly programmeSettingsVersion: number;
   readonly friendIncentiveMinor: number;
   readonly referrerRewardMinor: number;
+  readonly voucherCurrency?: import("@/lib/domain/currency").Currency;
   readonly currency: import("@/lib/domain/currency").Currency;
   readonly qualificationEvent: "consultation.paid";
   readonly holdingPeriodDays: number;

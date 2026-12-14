@@ -12,7 +12,7 @@ function runtimeService() {
 export async function resolveRuntimeOffer(code: string): Promise<FunnelOfferResolution> {
   return runtimeService().resolveOffer(code);
 }
-export async function createRuntimeAttribution(input: { code: string; journeyId: string }): Promise<{ attribution: OpaqueAttribution; created: boolean }> {
+export async function createRuntimeAttribution(input: { code: string; voucherCurrency?: import("@/lib/domain/currency").Currency; journeyId: string }): Promise<{ attribution: OpaqueAttribution; created: boolean }> {
   return runtimeService().createOrResolveAttribution(input);
 }
 export async function findRuntimeAttribution(id: string): Promise<OpaqueAttribution | null> {
