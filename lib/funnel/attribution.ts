@@ -12,7 +12,7 @@ export type FunnelUnavailableReason = "MALFORMED_CODE" | "INVALID_CODE" | "INACT
 export interface FriendOffer {
   readonly code: string;
   readonly friendIncentiveMinor: number;
-  readonly currency: "EUR";
+  readonly currency: import("@/lib/domain/currency").Currency;
   readonly holdingPeriodDays: number;
 }
 

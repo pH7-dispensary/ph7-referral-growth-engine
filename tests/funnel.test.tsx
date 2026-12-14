@@ -61,12 +61,12 @@ describe("opaque attribution foundation", () => {
 });
 
 describe("friend-funnel presentation", () => {
-  it("renders the friend incentive as pending contract configuration without a referrer identity", () => {
+  it("renders the friend incentive in the supported checkout currencies without a referrer identity", () => {
     const resolution = service().resolveOffer("PH7-AVA-72", now);
     if (resolution.kind !== "available") throw new Error("Expected synthetic offer");
     const markup = renderToStaticMarkup(<FriendFunnel offer={resolution.offer} />);
-    expect(markup).toContain("€10 friend incentive");
-    expect(markup).toContain("awaiting the approved pH7 checkout integration");
+    expect(markup).toContain("£10 · €10 · A$10");
+    expect(markup).toContain("first eligible consultation");
     expect(markup).toContain("Continue to pH7");
     expect(markup).not.toContain("synthetic-ava");
     // Only the approved public brand artwork may be external. Navigation and

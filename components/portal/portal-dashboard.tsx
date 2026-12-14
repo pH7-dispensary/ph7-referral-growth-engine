@@ -4,7 +4,7 @@ import type { PayoutActionState } from "@/lib/portal/actions";
 import { ReferralSummary } from "@/components/portal/referral-summary";
 import { ShareActions } from "@/components/portal/share-actions";
 import type { PatientPortalData } from "@/lib/portal/data";
-import { formatEuro } from "@/lib/portal/format";
+import { money } from "@/lib/domain/currency";
 import Link from "next/link";
 import { withdrawalPresentation } from "@/lib/portal/withdrawal";
 import { Disclosure } from "@/components/portal/disclosure";
@@ -13,8 +13,8 @@ import { BackToPh7 } from "@/components/portal/back-to-ph7";
 
 const payoutLabels = { REQUESTED: "Withdrawal requested", PAID: "Paid", REJECTED: "Not approved", CANCELLED: "Cancelled" };
 
-function shareCopy(data: PatientPortalData): string {
-  return `I've been using pH7 and thought you might find it useful. Use my invitation and you'll get ${formatEuro(data.friendIncentiveMinor)} off your first qualifying consultation.`;
+function shareCopy(): string {
+  return `Here’s my pH7 invitation. You can get a voucher towards your first eligible consultation. I may earn a cash reward if you use it.`;
 }
 
 export function PortalDashboard({
@@ -32,8 +32,9 @@ export function PortalDashboard({
   payoutRequestKey?: string;
   csrfToken?: string;
 }) {
+  const wallet = data.wallet ?? data.currency ?? "EUR";
   const availableCash = data.withdrawableBalanceMinor ?? data.availableBalanceMinor;
-  const withdrawal = withdrawalPresentation(availableCash, data.minimumWithdrawalMinor, Boolean(payoutAction), data.withdrawalUnderReview);
+  const withdrawal = withdrawalPresentation(availableCash, data.minimumWithdrawalMinor, Boolean(payoutAction), data.withdrawalUnderReview, wallet);
   return (
     <main className="portal-shell">
       <a className="portal-skip-link" href="#invite">Skip to your invitation</a>
@@ -45,8 +46,8 @@ export function PortalDashboard({
       <div className="portal-intro">
       <section className="portal-hero" aria-labelledby="welcome-title">
         <p className="eyebrow">pH7 Refer</p>
-        <h1 id="welcome-title"><span>Give {formatEuro(data.friendIncentiveMinor)}.</span> <span>Get {formatEuro(data.currentRewardMinor)} cash.</span></h1>
-        <p>Give a friend {formatEuro(data.friendIncentiveMinor)} off their first qualifying consultation. You’ll earn {formatEuro(data.currentRewardMinor)} in cash after they complete and pay for it.</p>
+        <h1 id="welcome-title"><span>Give {money(data.friendIncentiveMinor,data.currency ?? "EUR")}.</span> <span>Get {money(data.currentRewardMinor,data.currency ?? "EUR")} cash.</span></h1>
+        <p>Give a friend {money(data.friendIncentiveMinor,data.currency ?? "EUR")} off their first qualifying consultation in their own currency. You’ll earn {money(data.currentRewardMinor,data.currency ?? "EUR")} in cash after they complete and pay for it.</p>
         <SectionLink className="portal-text-link" target="how-title">How your reward works <span aria-hidden="true">↗</span></SectionLink>
       </section>
 
@@ -55,7 +56,7 @@ export function PortalDashboard({
           <h2 id="share-title" className="invite-label">Your personal invite</h2>
         </div>
         <p className="referral-link" aria-label="Your referral link">{data.referralUrl}</p>
-        <ShareActions referralUrl={data.referralUrl} shareText={shareCopy(data)} />
+        <ShareActions referralUrl={data.referralUrl} shareText={shareCopy()} />
         <p className="subtle-code">Referral code: <span>{data.referralCode}</span></p>
         <Disclosure className="qr-disclosure" summary="Sharing in person? Show QR code">
           <div className="qr-area">
@@ -69,13 +70,15 @@ export function PortalDashboard({
       <section id="rewards" tabIndex={-1} className="portal-rewards" aria-labelledby="balance-title">
         <div className="section-heading"><h2 id="balance-title">Your cash rewards</h2></div>
         <p className="cash-explainer">Referral rewards are paid to you in cash, not pH7 credit.</p>
+        {data.wallets && data.wallets.length > 1 && <nav aria-label="Reward currencies">{data.wallets.map(c =>
+          <Link className="button button-soft" key={c} aria-current={wallet===c?"page":undefined} href={"/portal?wallet="+c+"#rewards"}>{c}{wallet===c?" ✓":""}</Link>)}</nav>}
         <div className="balance-grid">
-          <article className="balance-card balance-available"><span>Available cash</span><strong>{formatEuro(availableCash)}</strong>
+          <article className="balance-card balance-available"><span>Available cash</span><strong>{money(availableCash,wallet)}</strong>
             <p>{withdrawal.reason}</p>
             <SectionLink className={withdrawal.canRequest ? "button button-dark withdrawal-cta" : "portal-text-link"} target="withdrawal">{withdrawal.canRequest ? "Withdraw cash" : "Withdrawal information"}</SectionLink>
           </article>
-          <article className="balance-card"><span>Pending cash</span><strong>{formatEuro(data.pendingBalanceMinor)}</strong><p>Awaiting release</p></article>
-          <article className="balance-card"><span>Lifetime earned</span><strong>{formatEuro(data.totalEarnedMinor)}</strong><p>Includes pending rewards</p></article>
+          <article className="balance-card"><span>Pending cash</span><strong>{money(data.pendingBalanceMinor,wallet)}</strong><p>Awaiting release</p></article>
+          <article className="balance-card"><span>Lifetime earned</span><strong>{money(data.totalEarnedMinor,wallet)}</strong><p>Includes pending rewards</p></article>
         </div>
       </section>
 
@@ -89,17 +92,17 @@ export function PortalDashboard({
           <div className="empty-state empty-card">
             <strong>No referrals yet.</strong>
             <p>Share your invitation and your first referral will appear here.</p>
-            <ShareActions referralUrl={data.referralUrl} shareText={shareCopy(data)} compact />
+            <ShareActions referralUrl={data.referralUrl} shareText={shareCopy()} compact />
           </div>
         )}
       </section>
 
       <div className="portal-payment-grid">
-      <section id="withdrawal" tabIndex={-1} className="payout-section" aria-label="Withdraw cash"><PayoutForm availableBalanceMinor={availableCash} minimumWithdrawalMinor={data.minimumWithdrawalMinor} action={payoutAction} note={payoutNote} savedAccount={data.payoutAccount} requestKey={payoutRequestKey} csrfToken={csrfToken} underReview={data.withdrawalUnderReview} /></section>
+      <section id="withdrawal" tabIndex={-1} className="payout-section" aria-label="Withdraw cash"><PayoutForm key={wallet} currency={wallet} availableBalanceMinor={availableCash} minimumWithdrawalMinor={data.minimumWithdrawalMinor} action={payoutAction} note={payoutNote} savedAccount={data.payoutAccount} requestKey={payoutRequestKey} csrfToken={csrfToken} underReview={data.withdrawalUnderReview} /></section>
 
       <section className="history-section payout-history" aria-labelledby="payout-title">
         <div className="section-heading"><h2 id="payout-title">Payout history</h2></div>
-        {data.payouts.length ? <ul className="referral-list">{data.payouts.map((payout) => <li className="referral-row" key={payout.id}><div><p className="referral-name">{payout.paidAt?.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) ?? payout.requestedAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p><p className="referral-detail">Bank account {payout.accountMask}</p></div><div className="referral-reward"><span className={`status-pill status-${payout.status === "PAID" ? "positive" : payout.status === "REQUESTED" ? "pending" : "muted"}`}>{payoutLabels[payout.status]}</span><strong>{formatEuro(payout.amountMinor)}</strong></div></li>)}</ul> : <p className="empty-state">Your payout requests will appear here.</p>}
+        {data.payouts.length ? <ul className="referral-list">{data.payouts.map((payout) => <li className="referral-row" key={payout.id}><div><p className="referral-name">{payout.paidAt?.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) ?? payout.requestedAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p><p className="referral-detail">Bank account {payout.accountMask}</p></div><div className="referral-reward"><span className={`status-pill status-${payout.status === "PAID" ? "positive" : payout.status === "REQUESTED" ? "pending" : "muted"}`}>{payoutLabels[payout.status]}</span><strong>{money(payout.amountMinor,wallet)}</strong></div></li>)}</ul> : <p className="empty-state">Your payout requests will appear here.</p>}
       </section>
       </div>
 
@@ -108,7 +111,7 @@ export function PortalDashboard({
         <ol>
           <li><span aria-hidden="true">1</span><div><strong>Share your invitation</strong><small>Send your personal link to a friend who is new to pH7.</small></div></li>
           <li><span aria-hidden="true">2</span><div><strong>They complete a consultation</strong><small>Your friend receives their benefit when eligible.</small></div></li>
-          <li><span aria-hidden="true">3</span><div><strong>You earn {formatEuro(data.currentRewardMinor)} in cash</strong><small>After the qualifying paid consultation, your reward has a {data.holdingPeriodDays}-day holding period before release.</small></div></li>
+          <li><span aria-hidden="true">3</span><div><strong>You earn {money(data.currentRewardMinor,data.currency ?? "EUR")} in cash</strong><small>After the qualifying paid consultation, your reward has a {data.holdingPeriodDays}-day holding period before release.</small></div></li>
         </ol>
       </section>
 

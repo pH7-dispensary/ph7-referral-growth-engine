@@ -19,7 +19,7 @@ export interface AttributionEconomicsRecord {
   readonly programmeSettingsVersion: number;
   readonly friendIncentiveMinor: number;
   readonly referrerRewardMinor: number;
-  readonly currency: "EUR";
+  readonly currency: import("@/lib/domain/currency").Currency;
   readonly qualificationEvent: string;
   readonly holdingPeriodDays: number;
   readonly rewardCapMinor: number | null;
@@ -50,7 +50,7 @@ interface AttributionRow {
   programme_settings_version: number;
   friend_incentive_minor: number;
   referrer_reward_minor: number;
-  currency: "EUR";
+  currency: import("@/lib/domain/currency").Currency;
   qualification_event: string;
   holding_period_days: number;
   reward_cap_minor: number | null;

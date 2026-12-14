@@ -13,7 +13,7 @@ export interface EconomicsSnapshot {
   readonly programmeSettingsVersion: number;
   readonly friendIncentiveMinor: number;
   readonly referrerRewardMinor: number;
-  readonly currency: "EUR";
+  readonly currency: import("@/lib/domain/currency").Currency;
   readonly qualificationEvent: "consultation.paid";
   readonly holdingPeriodDays: number;
   readonly rewardCapMinor: number | null;
@@ -47,7 +47,7 @@ export interface LedgerEntry {
   readonly payoutRequestId: string | null;
   readonly type: LedgerEntryType;
   readonly amountMinor: number;
-  readonly currency: "EUR";
+  readonly currency: import("@/lib/domain/currency").Currency;
   readonly status: LedgerEntryStatus;
   readonly idempotencyKey: string;
   readonly effectiveAt: Date | null;
@@ -65,7 +65,7 @@ export interface PayoutRequest {
   readonly id: string;
   readonly referralUserId: string;
   readonly amountMinor: number;
-  readonly currency: "EUR";
+  readonly currency: import("@/lib/domain/currency").Currency;
   status: "REQUESTED" | "PAID" | "REJECTED" | "CANCELLED";
   readonly idempotencyKey: string;
   readonly createdAt: Date;

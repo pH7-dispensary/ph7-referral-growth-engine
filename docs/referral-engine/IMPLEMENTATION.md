@@ -1,5 +1,21 @@
 # Implementation Plan
 
+## Card invitations and reward currencies
+
+The production server endpoint `POST /api/invitations` requires a dedicated production signing key shared only with Card. Requests bind a timestamp, a single-use nonce and an action. The initial offer lookup includes no patient reference. An explicit invitation uses the authenticated regional reference to find or create the ordinary personal referral code. No clinical evidence, email or friend contact crosses this boundary. Friend Continue creates attribution. The existing qualified payment event remains the only reward trigger.
+
+Apply `0004_referral_currencies.sql` in one transaction before deploying. GBP, EUR and AUD wallets are distinct. New rewards use the currency saved at attribution. Existing amounts stay in their original currency. A signed currency takes precedence. Australian references select AUD. Without a signed currency, members sharing the European region select their account country once. This declaration does not verify residency. Payout requests are still manually reviewed through the existing bank workflow.
+
+The friend voucher uses the campaign base amount independently of the referrer wallet. The current checkout contract accepts only EUR as the base code and receives 1000 minor units for the current campaign. The satellites cannot ensure that every payment provider applies it. No FX rates or cross-wallet transfers are used. The anonymous friend page describes the supported markets and asks the friend to verify checkout. Keep the Card activation flag off if the signed offer check fails.
+
+Use isolated databases for tests. `PH7_WALLET_TEST=local` exercises the disposable refer_test server on loopback port 54926. The other opt-in integration tests use ph7_release_test on port 55473.
+
+## Card activation test on loopback
+
+Run the Card checkout’s `node scripts/preview-activation.mjs /path/to/pH7-referral-growth-engine` to start both development servers. The Card test page runs at `http://127.0.0.1:3417/preview/activation`. The friend page at `127.0.0.1:3418/preview/invitation` uses an opaque test ID. A visit never confirms the invitation. Choosing Continue or explicitly confirming a simulated send records a single test outcome in memory. The Card owner chooses when to reveal the sample.
+
+The launcher generates a key per run. Card signs status and declaration requests, and Refer signs replies bound to the request nonce. No production keys, real accounts, delivery proof, rewards, attribution, or clinical records participate. State expires after 24 hours or a restart. A second tab on the same machine simulates a QR scan. Run `node scripts/test-activation.mjs` from the Card checkout to exercise the integration. These routes require a local development environment and are disabled on Vercel.
+
 Status: **Phases 0–10 and Phase 11.1–11.6 complete, plus staging review mode.** The standalone repository is locally linked only to the isolated Vercel project `ph7-dispensarys-projects/ph7-referral-growth-engine`. The former local `landingpage` linkage was replaced only after explicit authorisation; no existing pH7/Vercel project was modified. No pH7 system, external integration, production credential, custom domain, or production deployment has been connected.
 
 ## Phase 0 — Repository and environment isolation

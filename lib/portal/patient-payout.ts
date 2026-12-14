@@ -1,3 +1,4 @@
+import { isCurrency } from "@/lib/domain/currency";
 import "server-only";
 import { hasPatientAccess } from "@/lib/auth/authorization";
 import type { StoredSession } from "@/lib/auth/types";
@@ -15,7 +16,9 @@ export async function requestPatientCashPayout(sql: SqlExecutor, session: Stored
   if (typeof key !== "string" || !/^[a-f0-9-]{36}$/.test(key) || !Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new Error("Invalid withdrawal request.");
   const referralUserId = session.referralUserId;
   const payoutAccountId = form.get("payoutAccountId");
-  const base = { referralUserId, amountMinor, idempotencyKey: `patient:payout:${referralUserId}:${key}`, enforceProgrammeRules: true };
+  const currency = form.get("currency") ?? "EUR";
+  if (!isCurrency(currency)) throw Error("Invalid wallet");
+  const base = { currency, referralUserId, amountMinor, idempotencyKey: `patient:payout:${referralUserId}:${key}`, enforceProgrammeRules: true };
   if (typeof payoutAccountId === "string" && payoutAccountId) {
     if (!/^[a-f0-9-]{36}$/.test(payoutAccountId)) throw new Error("Invalid payout account.");
     return new PostgresOperationalRepository(sql).requestPayout({ ...base, payoutAccountId });

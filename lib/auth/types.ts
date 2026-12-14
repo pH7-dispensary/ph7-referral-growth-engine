@@ -1,6 +1,7 @@
 export type AdminRole = "FOUNDER" | "ADMIN";
 
 export interface VerifiedPatientHandoff {
+  readonly currency?: import("@/lib/domain/currency").Currency;
   readonly patientReference: string;
   readonly emailHash: string;
   readonly issuer: string;
