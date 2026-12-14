@@ -1,4 +1,4 @@
-import type { Currency } from "@/lib/domain/currency";
+import { isCurrency, type Currency } from "@/lib/domain/currency";
 import "server-only";
 
 import type { ReferralStatus } from "@/lib/domain/types";
@@ -11,6 +11,8 @@ export type FounderSection = (typeof founderSections)[number];
 
 export interface FounderFilters {
   search?: string;
+  currency?: Currency;
+  voucherCurrency?: Currency;
   referralStatus?: ReferralStatus | "ALL";
   campaignId?: string;
   from?: string;
@@ -23,10 +25,10 @@ export interface FounderFilters {
 }
 
 export interface FounderDashboardData {
-  balances?: {currency:Currency;pending:number;available:number;paid:number}[];
+  balances: { currency: Currency; pending: number; available: number; paid: number; requested: number }[];
   overview: {
     totalReferrals: number; newReferrals: number; previousNewReferrals: number; qualifiedReferrals: number;
-    conversionRate: number | null; pendingRewardsMinor: number; availableRewardsMinor: number; paidOutMinor: number;
+    conversionRate: number | null;
     outstandingPayouts: number; openFraudFlags: number;
   };
   programme: { enabled: boolean; minimumWithdrawalMinor: number };
@@ -49,8 +51,8 @@ export interface CampaignRow {
   friendIncentiveMinor: number; referrerRewardMinor: number; holdingPeriodDays: number; qualificationEvent: string; createdAt: Date;
 }
 export interface ReferralRow {
-  voucherCurrency?: Currency;
-  currency?: Currency;
+  voucherCurrency: Currency;
+  currency: Currency;
   id: string; publicAttributionId: string; referrerReference: string; referredReference: string;
   campaignId: string; campaignVersion: number; friendIncentiveMinor: number; referrerRewardMinor: number;
   status: ReferralStatus; createdAt: Date; qualifiedAt: Date | null; payoutStatus: string | null; fraudStatus: string | null;
@@ -61,7 +63,7 @@ export interface ReferralDetail extends ReferralRow {
   flags: FraudRow[];
 }
 export interface PayoutRow {
-  currency?: Currency;
+  currency: Currency;
   id: string; referrerReference: string; amountMinor: number; status: string; accountMask: string;
   requestedAt: Date; paidAt: Date | null; availableBalanceMinor: number;
 }
@@ -100,6 +102,8 @@ export function normaliseFounderFilters(input: FounderFilters): Required<Pick<Fo
   return {
     ...input,
     page,
+    currency: isCurrency(input.currency) ? input.currency : undefined,
+    voucherCurrency: isCurrency(input.voucherCurrency) ? input.voucherCurrency : undefined,
     search: input.search?.trim().slice(0, 100) || undefined,
     auditSearch: input.auditSearch?.trim().slice(0, 100) || undefined,
     referralStatus: input.referralStatus && (input.referralStatus === "ALL" || referralStatuses.has(input.referralStatus)) ? input.referralStatus : "ALL",
@@ -119,25 +123,34 @@ export async function getFounderDashboardData(input: FounderFilters = {}, sql: S
   if (filters.campaignId) { params.push(filters.campaignId); where.push(`r.campaign_id=$${params.length}`); }
   if (filters.from) { params.push(filters.from); where.push(`r.created_at >= $${params.length}::timestamptz`); }
   if (filters.to) { params.push(filters.to); where.push(`r.created_at < $${params.length}::timestamptz + interval '1 day'`); }
+  if (filters.currency) { params.push(filters.currency); where.push(`r.currency=$${params.length}`); }
+  if (filters.voucherCurrency) { params.push(filters.voucherCurrency); where.push(`a.voucher_currency=$${params.length}`); }
+  const payoutParams: string[] = [];
+  const payoutWhere = ["1=1"];
+  if (filters.payoutStatus && filters.payoutStatus !== "ALL") {
+    payoutParams.push(filters.payoutStatus);
+    payoutWhere.push(`p.status=$${payoutParams.length}::payout_request_status`);
+  }
+  if (filters.currency) {
+    payoutParams.push(filters.currency);
+    payoutWhere.push(`p.currency=$${payoutParams.length}`);
+  }
   const referralWhere = where.join(" AND ");
   const offset = (filters.page - 1) * pageSize;
 
   const [overview, programme, campaignsResult, countResult, referralsResult, payoutsResult, flagsResult, auditResult, recentReferralsResult, recentPayoutsResult] = await Promise.all([
-    sql.query<{ total: string; recent: string; previous: string; qualified: string; pending: string; available: string; paid: string; payouts: string; fraud: string }>(`SELECT
+    sql.query<{ total: string; recent: string; previous: string; qualified: string; payouts: string; fraud: string }>(`SELECT
       (SELECT count(*) FROM referrals)::text total,
       (SELECT count(*) FROM referrals WHERE created_at >= now()-interval '30 days')::text recent,
       (SELECT count(*) FROM referrals WHERE created_at < now()-interval '30 days' AND created_at >= now()-interval '60 days')::text previous,
       (SELECT count(*) FROM referrals WHERE status IN ('QUALIFIED','PAYABLE','PAID_OUT'))::text qualified,
-      COALESCE((SELECT sum(amount_minor) FROM reward_ledger WHERE currency='EUR' AND type='CREDIT' AND status='PENDING'),0)::text pending,
-      COALESCE((SELECT sum(amount_minor) FROM reward_ledger WHERE currency='EUR' AND status='EFFECTIVE'),0)::text available,
-      ABS(COALESCE((SELECT sum(amount_minor) FROM reward_ledger WHERE currency='EUR' AND type='PAYOUT' AND status='EFFECTIVE'),0))::text paid,
       (SELECT count(*) FROM payout_requests WHERE status='REQUESTED')::text payouts,
       (SELECT count(*) FROM fraud_flags WHERE status IN ('OPEN','INVESTIGATING'))::text fraud`),
     sql.query<{ programme_enabled: boolean; minimum_withdrawal_minor: string }>("SELECT programme_enabled,minimum_withdrawal_minor::text FROM programme_settings ORDER BY version DESC LIMIT 1"),
     sql.query<{ id:string;version:number;name:string;is_active:boolean;starts_at:Date|string|null;ends_at:Date|string|null;friend_incentive_minor:string;referrer_reward_minor:string;holding_period_days:number;qualification_event:string;created_at:Date|string }>("SELECT id,version,name,is_active,starts_at,ends_at,friend_incentive_minor::text,referrer_reward_minor::text,holding_period_days,qualification_event,created_at FROM campaigns ORDER BY version DESC LIMIT 50"),
     sql.query<{ count: string }>(`SELECT count(*)::text count FROM referrals r JOIN referral_attributions a ON a.id=r.attribution_id JOIN referral_users ru ON ru.id=r.referrer_user_id WHERE ${referralWhere}`, params),
     sql.query<ReferralQueryRow>(`${referralSelect} WHERE ${referralWhere} ORDER BY r.created_at DESC LIMIT ${pageSize} OFFSET ${offset}`, params),
-    sql.query<PayoutQueryRow>(`${payoutSelect} ${filters.payoutStatus && filters.payoutStatus !== "ALL" ? "WHERE p.status=$1::payout_request_status" : ""} ORDER BY p.requested_at DESC LIMIT 100`, filters.payoutStatus && filters.payoutStatus !== "ALL" ? [filters.payoutStatus] : []),
+    sql.query<PayoutQueryRow>(`${payoutSelect} WHERE ${payoutWhere.join(" AND ")} ORDER BY p.requested_at DESC LIMIT 100`, payoutParams),
     sql.query<FraudQueryRow>(`${fraudSelect} ${filters.fraudStatus && filters.fraudStatus !== "ALL" ? "WHERE f.status=$1::fraud_flag_status" : ""} ORDER BY f.created_at DESC LIMIT 100`, filters.fraudStatus && filters.fraudStatus !== "ALL" ? [filters.fraudStatus] : []),
     sql.query<AuditQueryRow>(`SELECT l.id,l.action,l.subject_type,l.subject_id,l.before_data,l.after_data,l.created_at,CASE WHEN u.id IS NULL THEN 'System' WHEN u.role='FOUNDER' THEN 'Founder' ELSE 'Admin' END actor FROM admin_audit_log l LEFT JOIN admin_users u ON u.id=l.admin_user_id ${filters.auditSearch ? "WHERE l.action ILIKE $1 OR l.subject_type ILIKE $1 OR COALESCE(l.subject_id::text,'') ILIKE $1" : ""} ORDER BY l.created_at DESC LIMIT 150`, filters.auditSearch ? [`%${filters.auditSearch.replace(/[\\%_]/g, "\\$&")}%`] : []),
     sql.query<ReferralQueryRow>(`${referralSelect} ORDER BY r.created_at DESC LIMIT 6`),
@@ -145,19 +158,28 @@ export async function getFounderDashboardData(input: FounderFilters = {}, sql: S
   ]);
 
   const campaigns = campaignsResult.rows.map(mapCampaign);
-  const totals = overview.rows[0] ?? { total:"0",recent:"0",previous:"0",qualified:"0",pending:"0",available:"0",paid:"0",payouts:"0",fraud:"0" };
+  const totals = overview.rows[0] ?? { total:"0",recent:"0",previous:"0",qualified:"0",payouts:"0",fraud:"0" };
   const totalReferrals = Number(totals.total);
   const qualifiedReferrals = Number(totals.qualified);
-  const walletTotals = await sql.query<{currency:Currency;pending:string;available:string;paid:string}>(`SELECT currency,
-    COALESCE(sum(amount_minor) FILTER (WHERE type='CREDIT' AND status='PENDING'),0)::text pending,
-    COALESCE(sum(amount_minor) FILTER (WHERE status='EFFECTIVE'),0)::text available,
-    ABS(COALESCE(sum(amount_minor) FILTER (WHERE type='PAYOUT' AND status='EFFECTIVE'),0))::text paid
-    FROM reward_ledger GROUP BY currency ORDER BY currency`);
+  const walletTotals = await sql.query<{currency:Currency;pending:string;available:string;paid:string;requested:string}>(`
+    WITH ledger AS (
+      SELECT currency,
+        sum(amount_minor) FILTER (WHERE type='CREDIT' AND status='PENDING') pending,
+        sum(amount_minor) FILTER (WHERE status='EFFECTIVE') available,
+        abs(sum(amount_minor) FILTER (WHERE type='PAYOUT' AND status='EFFECTIVE')) paid
+      FROM reward_ledger GROUP BY currency
+    ), requests AS (
+      SELECT currency, sum(amount_minor) requested FROM payout_requests
+      WHERE status='REQUESTED' GROUP BY currency
+    )
+    SELECT currency, COALESCE(pending,0)::text pending, COALESCE(available,0)::text available,
+      COALESCE(paid,0)::text paid, COALESCE(requested,0)::text requested
+    FROM ledger FULL JOIN requests USING (currency) ORDER BY currency`);
   const referralCount = Number(countResult.rows[0]?.count ?? 0);
   const selectedReferral = filters.referralId ? await getReferralDetail(filters.referralId, sql) : null;
   return {
-    balances:walletTotals.rows.map(r=>({currency:r.currency,pending:money(r.pending),available:money(r.available),paid:money(r.paid)})),
-    overview: { totalReferrals, newReferrals:Number(totals.recent), previousNewReferrals:Number(totals.previous), qualifiedReferrals, conversionRate:totalReferrals ? qualifiedReferrals/totalReferrals : null, pendingRewardsMinor:money(totals.pending), availableRewardsMinor:money(totals.available), paidOutMinor:money(totals.paid), outstandingPayouts:Number(totals.payouts), openFraudFlags:Number(totals.fraud) },
+    balances:walletTotals.rows.map(r=>({currency:r.currency,pending:money(r.pending),available:money(r.available),paid:money(r.paid),requested:money(r.requested)})),
+    overview: { totalReferrals, newReferrals:Number(totals.recent), previousNewReferrals:Number(totals.previous), qualifiedReferrals, conversionRate:totalReferrals ? qualifiedReferrals/totalReferrals : null, outstandingPayouts:Number(totals.payouts), openFraudFlags:Number(totals.fraud) },
     programme: { enabled:programme.rows[0]?.programme_enabled ?? false, minimumWithdrawalMinor:money(programme.rows[0]?.minimum_withdrawal_minor ?? 0) },
     activeCampaign: campaigns.find(item => item.active) ?? null, campaigns,
     referrals: referralsResult.rows.map(mapReferral), referralCount, referralPage:filters.page, referralPages:Math.max(1,Math.ceil(referralCount/pageSize)), selectedReferral,
@@ -167,7 +189,7 @@ export async function getFounderDashboardData(input: FounderFilters = {}, sql: S
 }
 
 type ReferralQueryRow={voucher_currency:Currency;currency:Currency;id:string;public_attribution_id:string;patient_reference:string;referred_patient_reference:string|null;campaign_id:string;campaign_version:number;friend_incentive_minor:string;referrer_reward_minor:string;status:ReferralStatus;created_at:Date|string;qualified_at:Date|string|null;payout_status:string|null;fraud_status:string|null};
-const referralSelect=`SELECT r.id,r.currency,a.voucher_currency,a.public_id public_attribution_id,ru.patient_reference,r.referred_patient_reference,r.campaign_id,r.campaign_version,r.friend_incentive_minor::text,r.referrer_reward_minor::text,r.status,r.created_at,(SELECT max(occurred_at) FROM referral_events e WHERE e.referral_id=r.id AND e.to_status='QUALIFIED') qualified_at,(SELECT p.status::text FROM payout_requests p WHERE p.referral_user_id=r.referrer_user_id ORDER BY p.requested_at DESC LIMIT 1) payout_status,(SELECT f.status::text FROM fraud_flags f WHERE f.referral_id=r.id ORDER BY f.created_at DESC LIMIT 1) fraud_status FROM referrals r JOIN referral_attributions a ON a.id=r.attribution_id JOIN referral_users ru ON ru.id=r.referrer_user_id`;
+const referralSelect=`SELECT r.id,r.currency,a.voucher_currency,a.public_id public_attribution_id,ru.patient_reference,r.referred_patient_reference,r.campaign_id,r.campaign_version,r.friend_incentive_minor::text,r.referrer_reward_minor::text,r.status,r.created_at,(SELECT max(occurred_at) FROM referral_events e WHERE e.referral_id=r.id AND e.to_status='QUALIFIED') qualified_at,(SELECT p.status::text FROM payout_requests p WHERE p.referral_user_id=r.referrer_user_id AND p.currency=r.currency ORDER BY p.requested_at DESC LIMIT 1) payout_status,(SELECT f.status::text FROM fraud_flags f WHERE f.referral_id=r.id ORDER BY f.created_at DESC LIMIT 1) fraud_status FROM referrals r JOIN referral_attributions a ON a.id=r.attribution_id JOIN referral_users ru ON ru.id=r.referrer_user_id`;
 type PayoutQueryRow={currency:Currency;id:string;patient_reference:string;amount_minor:string;status:string;iban_last4:string;requested_at:Date|string;paid_at:Date|string|null;available_balance:string};
 const payoutSelect=`SELECT p.id,p.currency,ru.patient_reference,p.amount_minor::text,p.status::text,pa.iban_last4,p.requested_at,p.paid_at,COALESCE((SELECT sum(l.amount_minor) FROM reward_ledger l WHERE l.referral_user_id=p.referral_user_id AND l.currency=p.currency AND l.status='EFFECTIVE'),0)::text available_balance FROM payout_requests p JOIN payout_accounts pa ON pa.id=p.payout_account_id JOIN referral_users ru ON ru.id=p.referral_user_id`;
 type FraudQueryRow={id:string;referral_id:string;type:FraudType;status:string;detail:unknown;created_at:Date|string;resolved_at:Date|string|null};

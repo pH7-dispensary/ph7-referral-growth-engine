@@ -1,3 +1,4 @@
+import { isCurrency } from "@/lib/domain/currency";
 import { AdminConsole } from "@/components/admin/admin-console";
 import { FounderDashboard } from "@/components/admin/founder-dashboard";
 import { beginLocalAdmin } from "@/lib/local/admin-actions";
@@ -20,7 +21,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     if (!hasAdminAccess(session)) { if (adminCredential()) redirect("/admin/login"); notFound(); }
     const csrfToken = (await cookies()).get(csrfCookieName("ADMIN"))?.value ?? "";
     const productionTab = founderSections.includes(tab as FounderSection) ? tab as FounderSection : "overview";
-    const filters:FounderFilters={search:params.search,referralStatus:params.status as FounderFilters["referralStatus"],campaignId:params.campaign,from:params.from,to:params.to,page:Number(params.page??1),referralId:params.referral,payoutStatus:params.payoutStatus as FounderFilters["payoutStatus"],fraudStatus:params.fraudStatus as FounderFilters["fraudStatus"],auditSearch:params.auditSearch};
+    const filters:FounderFilters={
+      currency:isCurrency(params.currency) ? params.currency : undefined,
+      voucherCurrency:isCurrency(params.voucherCurrency) ? params.voucherCurrency : undefined,
+      search:params.search,referralStatus:params.status as FounderFilters["referralStatus"],campaignId:params.campaign,from:params.from,to:params.to,page:Number(params.page??1),referralId:params.referral,payoutStatus:params.payoutStatus as FounderFilters["payoutStatus"],fraudStatus:params.fraudStatus as FounderFilters["fraudStatus"],auditSearch:params.auditSearch};
     const data=await getFounderDashboardData(filters);
     return <FounderDashboard data={data} tab={productionTab} csrfToken={csrfToken} filters={filters} result={params.result} error={params.error}/>;
   }
