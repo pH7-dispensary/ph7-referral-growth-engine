@@ -12,6 +12,7 @@ async function main(): Promise<void> {
     "validate_referral_transition", "CREATE TRIGGER referrals_snapshot_immutable",
     "referral_attributions_public_id_format", "journey_context_hash", "CREATE TRIGGER referral_attributions_immutable",
     "reward_ledger_one_payout_per_request",
+    "one_cashback_entry_per_type", "one_welcome_credit_per_friend", "cashback_market", "cashback_source",
     "CREATE TABLE referral_auth_sessions", "CREATE TABLE referral_handoff_nonces",
     "session_token_hash char(64) NOT NULL UNIQUE", "nonce_hash char(64) PRIMARY KEY",
   ];

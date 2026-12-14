@@ -326,3 +326,19 @@ h1 { font-size:clamp(36px,9vw,58px); letter-spacing:-.055em; line-height:1.02; m
 .friend-skip {min-height:44px;align-items:center;display:flex;justify-content:center;font-weight:650;font-size:.9rem;color:var(--ink);margin-top:6px}
 @media (prefers-reduced-motion:no-preference){.friend-markets label:has(:checked) strong{animation:welcome .24s ease-out both}}
 @keyframes welcome {from {transform:translateY(3px);opacity:.65}}
+
+/* Keep the offer readable even with scripts disabled. */
+.friend-markets label {display:grid;grid-template-columns:auto 1fr auto;gap:9px}
+.friend-markets strong {font-size:.91rem;padding:6px 10px;white-space:nowrap}
+.friend-terms .offer-intro {display:none}
+.friend-terms span {display:block}
+.friend-terms span + span {margin-top:6px}
+@supports selector(:has(*)) {
+  .friend-terms span {display:none;margin:0}
+  .friend-markets:not(:has(:checked)) + .friend-terms .offer-intro,
+  .friend-markets:has([value="EUR"]:checked) + .friend-terms .offer-voucher,
+  .friend-markets:has([value="GBP"]:checked,[value="AUD"]:checked) + .friend-terms .offer-cash {display:block}
+}
+.welcome-credit {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;background:var(--snow);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+@media(max-width:360px){.friend-markets strong{grid-column:2;margin:0;justify-self:start}}
+@media(prefers-reduced-motion:no-preference){.friend-terms span,.welcome-credit{animation:welcome .24s ease-out both}}

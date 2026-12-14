@@ -61,14 +61,16 @@ describe("opaque attribution foundation", () => {
 });
 
 describe("friend-funnel presentation", () => {
-  it("renders the friend incentive in the supported checkout currencies without a referrer identity", () => {
+  it("distinguishes the checkout voucher from welcome cashback without a referrer identity", () => {
     const resolution = service().resolveOffer("PH7-AVA-72", now);
     if (resolution.kind !== "available") throw new Error("Expected synthetic offer");
     const markup = renderToStaticMarkup(<FriendFunnel offer={resolution.offer} />);
     expect(markup).toContain("€10 off");
-    expect(markup).not.toMatch(/£10|A\$10|viva/i);
+    expect(markup).not.toMatch(/£10 off|A\$10 off|viva/i);
+    expect(markup).toContain("£10 cashback");
+    expect(markup).toContain("A$10 cashback");
     expect(markup).toContain("No thanks");
-    expect(markup).toContain("UK and Australian vouchers aren’t available yet");
+    expect(markup).toContain("Pay in full for your first consultation");
     expect(markup).toContain("first consultation");
     expect(markup).toContain("Continue to pH7");
     expect(markup).not.toContain("synthetic-ava");

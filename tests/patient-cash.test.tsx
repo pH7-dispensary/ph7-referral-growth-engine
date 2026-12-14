@@ -10,12 +10,13 @@ import type { SqlExecutor } from "@/lib/persistence/postgres";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 describe("cash offer and withdrawal presentation", () => {
-  it.each([[1000,1000,"Give €10.","Get €10 cash."],[1500,2000,"Give €15.","Get €20 cash."]])("renders live offer %i/%i without changing history", (friend,reward,give,get) => {
+  it.each([[1000,1000,"€10 off in Portugal","Get €10 cash."],[1500,2000,"€15 off in Portugal","Get €20 cash."]])("renders live offer %i/%i without changing history", (friend,reward,give,get) => {
     const data = { ...getSyntheticPatientPortalData(), friendIncentiveMinor:friend as number, currentRewardMinor:reward as number };
     const html = renderToStaticMarkup(<PortalDashboard data={data} qrSvg="<svg/>" />);
     expect(html).toContain(give); expect(html).toContain(get);
-    expect(html).toContain("in cash after their first qualifying paid consultation.");
-    expect(html).toContain("Eligible friends in Portugal");
+    expect(html).toContain("after their first qualifying paid consultation.");
+    expect(html).toContain("cashback in the UK");
+    expect(html).toContain("cashback in Australia");
     expect(html).not.toMatch(/viva/i);
     expect(html).toContain("Withdraw your cash rewards by bank transfer.");
     expect(data.referrals[0].economics.referrerRewardMinor).toBe(1000);

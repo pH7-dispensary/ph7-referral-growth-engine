@@ -56,7 +56,7 @@ describe.skipIf(process.env.PH7_WALLET_TEST!=="local")("local invite to cash",()
         expect((await portal())?.availableBalanceMinor).toBe(0);
         const repo=new PostgresOperationalRepository(sql);
         const friend="pat_eu_"+number();
-        expect(await repo.resolveAttributionIncentive(attribution.attributionId,friend)).toEqual(voucherCurrency==="EUR"?{status:"ok",currency:"EUR",friendIncentiveMinor:1000}:{status:"unsupported_checkout"});
+        expect(await repo.resolveAttributionIncentive(attribution.attributionId,friend)).toEqual(voucherCurrency==="EUR"?{status:"ok",currency:"EUR",friendIncentiveMinor:1000}:{status:"ok",currency:"EUR",friendIncentiveMinor:0});
         const event={eventId:randomUUID(),eventType:"consultation.paid" as const,patientReference:friend,consultationReference:"con_eu_"+number(),attributionPublicId:attribution.attributionId};
         await repo.processWebhook(event);
         expect((await repo.processWebhook(event)).duplicate).toBe(true);

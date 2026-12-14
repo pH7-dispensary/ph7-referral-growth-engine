@@ -6,9 +6,25 @@ The production server endpoint `POST /api/invitations` requires a dedicated prod
 
 Apply `0004_referral_currencies.sql` in one transaction before deploying. GBP, EUR and AUD wallets are distinct. New rewards use the currency saved at attribution. Existing amounts stay in their original currency. A signed currency takes precedence. Australian references select AUD. Without a signed currency, members sharing the European region select their account country once. This declaration does not verify residency. Payout requests are still manually reviewed through the existing bank workflow.
 
-Migration 0005 adds the friend’s independent voucher currency to the immutable attribution. The friend chooses a market before continuing. The EUR-only checkout resolver returns unsupported_checkout for non-euro vouchers without converting or consuming the entitlement. Redemption is available only on supported Viva checkouts. The friend voucher uses the campaign base amount independently of the referrer wallet. The current checkout contract accepts only EUR as the base code and receives 1000 minor units for the current campaign. The satellites cannot ensure that every payment provider applies it. No FX rates or cross-wallet transfers are used. The anonymous friend page describes the supported markets and asks the friend to verify checkout. Keep the Card activation flag off if the signed offer check fails.
+Migration 0005 records the friend’s country choice independently of the inviter’s currency. Migration 0006 adds welcome cashback for newly created UK and Australian attributions. Apply `db/migrations/0006_welcome_cashback.sql` as a single transaction to the isolated Refer database before releasing Refer. Release the Card wording after Refer. Do not roll a live cashback campaign back to an older payment handler that only credits inviters.
 
-Use isolated databases for tests. `PH7_WALLET_TEST=local` exercises the disposable refer_test server on loopback port 54926. The other opt-in integration tests use ph7_release_test on port 55473.
+### Welcome cashback
+
+The friend chooses the country of their own pH7 account. The signed regional reference distinguishes Australia from Europe. The UK and Portugal share the European region, so their country choice is a declaration, not proof of residence. A conflict between a cashback choice and the signed region or saved account currency requires review. No clinical data is needed.
+
+| Friend country | Checkout discount in minor units | Refer welcome credit |
+| --- | ---: | ---: |
+| Portugal | 1000 EUR | None |
+| United Kingdom | 0 EUR | £10 |
+| Australia | 0 EUR | A$10 |
+
+This example uses campaign values of 1000 for both fields. Confirm those values, an active programme and a withdrawal minimum no higher than 1000 before release. Both amounts and currencies are frozen at attribution. Changing the campaign only affects new offers. Previously recorded attributions retain their original terms. The zero in the existing euro checkout response means no discount. Never convert the cashback or submit a nonzero euro discount for the same offer.
+
+The first qualifying signed payment binds the friend by patient reference. Both credits post in one serializable transaction. The friend's next signed handoff opens the same wallet. The Card unlock remains separate. Replayed payments, later visits and self-referrals cannot earn another welcome credit. Refunds and rejected reviews reverse the original credits. A reversal after payment may leave a negative wallet balance and requires manual reconciliation. An outstanding request cannot be marked paid against insufficient funds. Admin balances include cashback, with net cashback after reversals shown separately. Transfers remain manual.
+
+Acceptance requires a controlled payment and refund in each region to verify actual event delivery, the checkout total, the signed return to Refer and reconciliation. The event contains no checkout amount or currency. A local test cannot establish the final amount charged by checkout.
+
+Run `PH7_WALLET_TEST=local npm run test:run -- tests/welcome-cashback.test.ts` on a freshly migrated disposable database. Use isolated databases for tests. `PH7_WALLET_TEST=local` exercises the disposable refer_test server on loopback port 54926. The other opt-in integration tests use ph7_release_test on port 55473.
 
 ## Card activation test on loopback
 
@@ -416,7 +432,7 @@ Vercel production is explicitly `APP_ENV=production` and `REFERRAL_DEMO_MODE=fal
 
 Validation passed: lint, typecheck, migration validation, 156 tests with 3 explicitly optional database tests skipped, production build, read-only database identity/schema verification and the 24-check PostgreSQL referral E2E inside an always-rolled-back transaction. That E2E covers handoff identity, opaque attribution, qualification, immutable economics, one credit, duplicate delivery, automated fraud quarantine, payout idempotency, one debit and refund reversal.
 
-One cross-system production-readiness gap remains outside this repository: the current pH7 checkout reads `REFERRAL_FIRST_CONSULTATION_DISCOUNT_CENTS` from backend environment rather than resolving the Referral Engine attribution snapshot. It is currently configured to €10 and therefore matches campaign version 2, but a future admin economics change would not automatically update checkout. Do not claim the same-source-of-truth gate complete until the pH7 backend resolves/stores the immutable friend incentive by `attribution_id` from a signed server-to-server Referral Engine contract and that backend release is deployed. A genuine new-friend signup and real qualifying consultation payment are also required to prove the final live chain; do not manufacture either event.
+Historical release note, superseded by the signed attribution resolver described above. The earlier checkout read `REFERRAL_FIRST_CONSULTATION_DISCOUNT_CENTS` from backend environment rather than resolving the Referral Engine attribution snapshot. It is currently configured to €10 and therefore matches campaign version 2, but a future admin economics change would not automatically update checkout. Do not claim the same-source-of-truth gate complete until the pH7 backend resolves/stores the immutable friend incentive by `attribution_id` from a signed server-to-server Referral Engine contract and that backend release is deployed. A genuine new-friend signup and real qualifying consultation payment are also required to prove the final live chain; do not manufacture either event.
 
 ### Founder dashboard currency support
 

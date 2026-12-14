@@ -13,7 +13,7 @@ export async function POST(_request: Request, context: { params: Promise<{ code:
     const voucherCurrency=form.get("voucherCurrency");
     if (!isCurrency(voucherCurrency)) return NextResponse.redirect(new URL("/r/"+encodeURIComponent(code),_request.url),303);
     const journeyId = await getOrCreateSyntheticJourneyId();
-    const { attribution } = await createRuntimeAttribution({ code, journeyId, voucherCurrency });
+    const { attribution } = await createRuntimeAttribution({ code, journeyId: `welcome-v1:${voucherCurrency}:${journeyId}`, voucherCurrency });
     await storeSyntheticAttributionId(attribution.attributionId);
     return NextResponse.redirect(buildPatientDestinationUrl(attribution.attributionId), 303);
   } catch (error) {

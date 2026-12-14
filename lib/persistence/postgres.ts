@@ -98,13 +98,14 @@ export class PostgresAttributionRepository {
         `INSERT INTO referral_attributions (
           referral_code_id, campaign_id, campaign_version, programme_settings_version,
           friend_incentive_minor, referrer_reward_minor, currency, qualification_event,
-          holding_period_days, reward_cap_minor, public_id, journey_context_hash, voucher_currency
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          holding_period_days, reward_cap_minor, public_id, journey_context_hash, voucher_currency, welcome_cashback
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
         ON CONFLICT (journey_context_hash) DO NOTHING
         RETURNING ${attributionColumns}`,
         [input.referralCodeId, input.campaignId, input.campaignVersion, input.programmeSettingsVersion,
           input.friendIncentiveMinor, input.referrerRewardMinor, input.currency, input.qualificationEvent,
-          input.holdingPeriodDays, input.rewardCapMinor, input.publicId, input.journeyContextHash,input.voucherCurrency ?? "EUR"],
+          input.holdingPeriodDays, input.rewardCapMinor, input.publicId, input.journeyContextHash,input.voucherCurrency ?? "EUR",
+          (input.voucherCurrency==="GBP" || input.voucherCurrency==="AUD") && input.friendIncentiveMinor>0],
       );
       if (insert.rows[0]) return { attribution: mapAttribution(insert.rows[0]), created: true };
 

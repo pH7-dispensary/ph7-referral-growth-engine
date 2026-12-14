@@ -15,6 +15,7 @@ export interface PortalPayoutHistoryItem {
 }
 
 export interface PatientPortalData {
+  welcomeCashback?: {amountMinor:number; reversed:boolean};
   currency?: import("@/lib/domain/currency").Currency;
   wallet?: import("@/lib/domain/currency").Currency;
   wallets?: import("@/lib/domain/currency").Currency[];
