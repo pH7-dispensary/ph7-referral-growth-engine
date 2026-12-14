@@ -28,7 +28,7 @@ export default function Friend({id}: {id:string}) {
         <p>Explore online consultations with pH7. There’s no obligation to book.</p>
         <div className={s.note}><small>{letter.via} · {letter.country}</small>{letter.message}</div>
         {letter.voucher ? <div className={s.gift}><strong>€10</strong><div>Welcome voucher<small>Portugal · Test only</small></div></div> :
-          <p>Welcome vouchers aren’t available in {letter.country==="United Kingdom"?"the ":""}{letter.country} yet.</p>}
+          <div className={s.gift}><strong>{letter.country==="Australia"?"A$10":"£10"}</strong><div>Welcome cashback<small>{letter.country} · Test only</small></div></div>}
         <button onClick={()=>setStatus("saved")}>Keep test invitation</button>
         <button onClick={()=>setStatus("dismissed")}>No thanks</button>
         <small>Your choice stays on this screen. No real vouchers or rewards.</small>

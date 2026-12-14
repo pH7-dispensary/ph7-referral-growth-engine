@@ -10,7 +10,7 @@ const contacts = [
 ].map(friend => ({
   ...friend,
   notes: ["I thought you might like to explore pH7.", "Here’s that pH7 invitation I mentioned.", "A little something from me, if you’re curious about pH7."].map(note =>
-    "Hi "+friend.name+"! "+note+" "+(friend.voucher ? "You can get €10 off your first eligible consultation in Portugal. " : "")+"I may earn a reward if you book and pay.")
+    "Hi "+friend.name+"! "+note+" "+(friend.voucher ? "You can get €10 off your first eligible consultation in Portugal. " : "You can get "+(friend.country==="Australia"?"A$10":"£10")+" cashback after your first qualifying paid consultation. ")+"I may earn a reward if you book and pay.")
 }));
 const delivery = z.object({
   to:z.number().int().min(0).max(contacts.length-1), tone:z.number().int().min(0).max(2),

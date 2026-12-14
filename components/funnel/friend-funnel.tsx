@@ -13,7 +13,7 @@ export function FriendFunnel({ offer }: { offer: FriendOffer }) {
     <FunnelFrame>
       <section className="funnel-hero">
         <h1>A welcome from a friend</h1>
-        <p>Explore online consultations with pH7. There’s no obligation to book.</p>
+        <p>Choose your country to see how your welcome offer works.</p>
       </section>
       <form action={`/r/${offer.code}/continue`} method="post" className="funnel-cta">
         <fieldset className="friend-markets">
@@ -21,12 +21,16 @@ export function FriendFunnel({ offer }: { offer: FriendOffer }) {
           {(["EUR","GBP","AUD"] as const).map(c=><label key={c}>
             <input type="radio" name="voucherCurrency" required value={c}/>
             <span>{c==="EUR"?"Portugal":c==="GBP"?"United Kingdom":"Australia"}</span>
-            {c==="EUR" && <strong>{money(offer.friendIncentiveMinor,c)} off</strong>}
+            <strong>{money(offer.friendIncentiveMinor,c)} {c==="EUR"?"off":"cashback"}</strong>
           </label>)}
         </fieldset>
-        <div className="friend-terms">In Portugal, eligible new patients get {money(offer.friendIncentiveMinor,"EUR")} off their first consultation. UK and Australian vouchers aren’t available yet.</div>
+        <div className="friend-terms">
+          <span className="offer-intro">For eligible new patients on their first consultation.</span>
+          <span className="offer-voucher">Check for your {money(offer.friendIncentiveMinor,"EUR")} discount at checkout before you pay for your first consultation.</span>
+          <span className="offer-cash">Pay in full for your first consultation. After your payment qualifies, open pH7 Refer to withdraw your cashback by bank transfer.</span>
+        </div>
         <button className="button button-dark button-full" type="submit">Continue to pH7</button>
-        <p>Continuing links this invitation to your visit. Your friend may earn a reward after your first qualifying paid consultation.</p>
+        <p>For eligible new patients. Continuing links this invitation to your account. Your friend may earn a reward after your first paid consultation.</p>
         <Link className="friend-skip" href="/">No thanks</Link>
       </form>
     </FunnelFrame>

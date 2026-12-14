@@ -38,7 +38,7 @@ describe("patient referral portal", () => {
   it("renders campaign values, holding period and an actionable empty referral state", () => {
     const portal = { ...getSyntheticPatientPortalData(), friendIncentiveMinor: 750, currentRewardMinor: 1250, holdingPeriodDays: 9, referrals: [], payouts: [] };
     const markup = renderToStaticMarkup(<PortalDashboard data={portal} qrSvg="<svg />" />);
-    expect(markup).toContain("Give €7.50.");
+    expect(markup).toContain("€7.50 off in Portugal");
     expect(markup).toContain("Get €12.50 cash.");
     expect(markup).toContain("9-day holding period");
     expect(markup).toContain("No referrals yet.");

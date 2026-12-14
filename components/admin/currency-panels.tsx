@@ -24,6 +24,7 @@ export function Wallets({ balances }: Pick<FounderDashboardData, "balances">) {
         <p className="eyebrow">{code} · Available balance</p>
         <h2>{amount("available")}</h2>
         <dl>
+          <div><dt>Net welcome cashback</dt><dd>{money(wallet?.cashback ?? 0,code)}</dd></div>
           <div><dt>Pending rewards</dt><dd>{amount("pending")}</dd></div>
           <div><dt>Paid out</dt><dd>{amount("paid")}</dd></div>
           <div><dt><Link href={`/admin?tab=payouts&currency=${code}&payoutStatus=REQUESTED`}
@@ -45,7 +46,7 @@ export function CampaignAmounts({ campaign, minimum }: {
       <span>Give {money(campaign.friendIncentiveMinor, code)} · Get {money(campaign.referrerRewardMinor, code)}</span>
       <small>Withdrawal minimum {money(minimum, code)}</small>
     </div>)}
-    <p>Give is the friend’s voucher. Get is the referrer’s cash reward. Each uses their own currency.</p>
-    <p>Checkout currently applies euro vouchers only.</p>
+    <p>Give is the friend’s benefit. Get is the referrer’s cash reward. Each uses their own currency.</p>
+    <p>Portugal uses a checkout voucher. UK and Australian friends earn cashback after payment.</p>
   </div>;
 }

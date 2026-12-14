@@ -1,5 +1,6 @@
 import { type Currency, isCurrency } from "@/lib/domain/currency";
 import "server-only";
+import { walletReviewQuery } from "@/lib/persistence/welcome-cashback";
 
 import type { LedgerEntry, Referral, ReferralStatus } from "@/lib/domain/types";
 import type { PatientPortalData, PortalPayoutHistoryItem } from "@/lib/portal/data";
@@ -17,7 +18,7 @@ export async function getPostgresPatientPortalData(
   referralUserId: string,
   selected?: string,
 ): Promise<PatientPortalData | null> {
-  const [code, programme, referrals, ledger, payouts] = await Promise.all([
+  const [code, programme, referrals, ledger, payouts, review] = await Promise.all([
     sql.query<{ code: string; reward_currency:Currency|null }>(
       "SELECT code,reward_currency FROM referral_codes JOIN referral_users ON referral_users.id=referral_codes.referral_user_id WHERE referral_user_id=$1 AND is_active=true LIMIT 1",
       [referralUserId],
@@ -61,8 +62,8 @@ export async function getPostgresPatientPortalData(
        ORDER BY r.created_at DESC`,
       [referralUserId],
     ),
-    sql.query<LedgerEntry>(
-      `SELECT id, referral_id AS "referralId", payout_request_id AS "payoutRequestId", type,
+    sql.query<LedgerEntry & {is_cashback:boolean}>(
+      `SELECT id, is_cashback, referral_id AS "referralId", payout_request_id AS "payoutRequestId", type,
         amount_minor AS "amountMinor", currency, status, idempotency_key AS "idempotencyKey",
         effective_at AS "effectiveAt", created_at AS "createdAt"
        FROM reward_ledger
@@ -86,6 +87,7 @@ export async function getPostgresPatientPortalData(
        ORDER BY p.created_at DESC`,
       [referralUserId],
     ),
+    sql.query(walletReviewQuery,[referralUserId]),
   ]);
 
   const referralCode = code.rows[0]?.code;
@@ -126,6 +128,8 @@ export async function getPostgresPatientPortalData(
   const wallets = [...new Set([currency, ...ledgerRows.map(r => r.currency), ...payouts.rows.map(r => r.currency)])];
   const wallet = isCurrency(selected) && wallets.includes(selected) ? selected : currency;
   const totals = buildPatientPortalData(referralModels.filter(r => r.economics.currency === wallet), ledgerRows.filter(r => r.currency === wallet));
+  const welcome = ledgerRows.filter(row=>row.currency===wallet && row.is_cashback && row.status==="EFFECTIVE");
+  const credit = welcome.find(row=>row.type==="CREDIT");
   const requests = payouts.rows.filter(r => r.currency === wallet);
   let savedAccount:{account_id:string;iban_last4:string}|undefined=requests.find(row=>(wallet==="EUR"?[1]:wallet==="GBP"?[1,2]:[3]).includes(row.format));
   // Before wallet localisation, a saved IBAN could predate its first euro withdrawal.
@@ -138,7 +142,8 @@ export async function getPostgresPatientPortalData(
   return {
     ...totals, currency, wallet, wallets,
     withdrawableBalanceMinor: Math.max(0, totals.availableBalanceMinor - requests.filter(row => row.status === "REQUESTED").reduce((sum,row) => sum + toMinorUnits(row.amount_minor,"requested withdrawal"),0)),
-    withdrawalUnderReview: referralModels.some(row=>row.status==="FRAUD_REVIEW"),
+    withdrawalUnderReview: review.rows.length>0,
+    welcomeCashback: credit ? {amountMinor:credit.amountMinor,reversed:welcome.some(row=>row.type==="REVERSAL")} : undefined,
     payoutAccount: savedAccount ? { id:savedAccount.account_id, accountMask: `•••• ${savedAccount.iban_last4}` } : undefined,
     syntheticPatientName: "pH7 patient",
     displayName: "there",

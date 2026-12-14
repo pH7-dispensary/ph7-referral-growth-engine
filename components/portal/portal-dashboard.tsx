@@ -46,8 +46,8 @@ export function PortalDashboard({
       <div className="portal-intro">
       <section className="portal-hero" aria-labelledby="welcome-title">
         <p className="eyebrow">pH7 Refer</p>
-        <h1 id="welcome-title"><span>{data.currency && data.currency!=="EUR" ? "Invite a friend." : "Give "+money(data.friendIncentiveMinor,"EUR")+"."}</span> <span>Get {money(data.currentRewardMinor,data.currency ?? "EUR")} cash.</span></h1>
-        <p>Eligible friends in Portugal can save {money(data.friendIncentiveMinor,"EUR")} on their first consultation. You’ll earn {money(data.currentRewardMinor,data.currency ?? "EUR")} in cash after their first qualifying paid consultation.</p>
+        <h1 id="welcome-title"><span>Invite a friend.</span> <span>Get {money(data.currentRewardMinor,data.currency ?? "EUR")} cash.</span></h1>
+        <p>Your friend gets {money(data.friendIncentiveMinor,"EUR")} off in Portugal, {money(data.friendIncentiveMinor,"GBP")} cashback in the UK or {money(data.friendIncentiveMinor,"AUD")} cashback in Australia. You earn {money(data.currentRewardMinor,data.currency ?? "EUR")} after their first qualifying paid consultation.</p>
         <SectionLink className="portal-text-link" target="how-title">How your reward works <span aria-hidden="true">↗</span></SectionLink>
       </section>
 
@@ -72,6 +72,10 @@ export function PortalDashboard({
         <p className="cash-explainer">Withdraw your cash rewards by bank transfer.</p>
         {data.wallets && data.wallets.length > 1 && <nav aria-label="Reward currencies">{data.wallets.map(c =>
           <Link className="button button-soft" key={c} aria-current={wallet===c?"page":undefined} href={"/portal?wallet="+c+"#rewards"}>{c}{wallet===c?" ✓":""}</Link>)}</nav>}
+        {data.welcomeCashback && <div className="welcome-credit">
+          <span>Welcome cashback</span>
+          <strong>{money(data.welcomeCashback.amountMinor,wallet)} {data.welcomeCashback.reversed?"reversed":data.withdrawalUnderReview?"under review":"credited"}</strong>
+        </div>}
         <div className="balance-grid">
           <article className="balance-card balance-available"><span>Available cash</span><strong>{money(availableCash,wallet)}</strong>
             <p>{withdrawal.reason}</p>

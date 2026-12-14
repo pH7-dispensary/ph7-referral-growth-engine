@@ -5,7 +5,7 @@ import type { FounderDashboardData } from "@/lib/admin/data";
 
 const now=new Date("2026-10-03T12:00:00.000Z");
 const campaign={id:"11111111-1111-4111-8111-111111111111",version:2,name:"Referral programme v2",active:true,startsAt:null,endsAt:null,friendIncentiveMinor:1500,referrerRewardMinor:2000,holdingPeriodDays:14,qualificationEvent:"consultation.paid",createdAt:now};
-const referral={currency:"GBP" as const,voucherCurrency:"AUD" as const,id:"22222222-2222-4222-8222-222222222222",publicAttributionId:"attr_synthetic_public",referrerReference:"Referrer •••123456",referredReference:"Friend •••654321",campaignId:campaign.id,campaignVersion:2,friendIncentiveMinor:1500,referrerRewardMinor:2000,status:"QUALIFIED" as const,createdAt:now,qualifiedAt:now,payoutStatus:null,fraudStatus:null};
+const referral={welcomeCashback:true,currency:"GBP" as const,voucherCurrency:"AUD" as const,id:"22222222-2222-4222-8222-222222222222",publicAttributionId:"attr_synthetic_public",referrerReference:"Referrer •••123456",referredReference:"Friend •••654321",campaignId:campaign.id,campaignVersion:2,friendIncentiveMinor:1500,referrerRewardMinor:2000,status:"QUALIFIED" as const,createdAt:now,qualifiedAt:now,payoutStatus:null,fraudStatus:null};
 const data:FounderDashboardData={balances:[
   {currency:"GBP",available:2000,pending:0,paid:0,requested:1000},
   {currency:"AUD",available:1234,pending:1000,paid:1400,requested:0}
@@ -23,7 +23,7 @@ describe("production founder operations dashboard",()=>{
   it("preserves both independent currency filters on detail and pagination links",()=>{
     const html=renderToStaticMarkup(<FounderDashboard data={{...data,referralPages:2}} tab="referrals" csrfToken="test"
       filters={{currency:"GBP",voucherCurrency:"AUD"}}/>);
-    expect(html).toContain("A$15 voucher");
+    expect(html).toContain("A$15 cashback");
     expect(html.match(/currency=GBP&amp;voucherCurrency=AUD/g)).toHaveLength(3);
     expect(html).toContain("page=2");
   });
@@ -33,7 +33,7 @@ describe("production founder operations dashboard",()=>{
     expect(payouts).toContain("£20 ledger balance");
     const campaigns=renderToStaticMarkup(<FounderDashboard data={data} tab="campaigns" csrfToken="test" filters={{}}/>);
     expect(campaigns).toContain("1000 for £10, €10 and A$10");
-    expect(campaigns).toContain("Checkout currently applies euro vouchers only");
+    expect(campaigns).toContain("UK and Australian friends earn cashback after payment");
   });
   it("requires explicit confirmation for campaign and payout mutations",()=>{const campaignHtml=renderToStaticMarkup(<FounderDashboard data={data} tab="campaigns" csrfToken="synthetic-csrf" filters={{}}/>);expect(campaignHtml).toContain('value="SAVE_CAMPAIGN"');expect(campaignHtml).toContain('action="/admin/actions"');const payoutHtml=renderToStaticMarkup(<FounderDashboard data={data} tab="payouts" csrfToken="synthetic-csrf" filters={{}}/>);expect(payoutHtml).toContain('value="MARK_PAID"');expect(payoutHtml).toContain("manual transfer");expect(payoutHtml).toContain("•••• T154");});
   it("shows snapshots, lifecycle, ledger and safe audit metadata",()=>{const referrals=renderToStaticMarkup(<FounderDashboard data={data} tab="referrals" csrfToken="synthetic-csrf" filters={{}}/>);expect(referrals).toContain("£20 reward");expect(referrals).toContain("Lifecycle &amp; financial history");expect(referrals).toContain("WEBHOOK");const audit=renderToStaticMarkup(<FounderDashboard data={data} tab="audit" csrfToken="synthetic-csrf" filters={{}}/>);expect(audit).toContain("PROGRAMME UPDATED");expect(audit).not.toContain("password");expect(audit).not.toContain("IBAN");});

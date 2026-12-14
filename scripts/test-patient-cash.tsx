@@ -46,7 +46,7 @@ export async function testPatientCashIntegration() {
   const newer=await credit(2000);
   data=await getPostgresPatientPortalData(sql,user); assert(data);
   const html=renderToStaticMarkup(<PortalDashboard data={data} qrSvg="<svg/>"/>);
-  assert(html.includes("Give €15.")&&html.includes("Get €20 cash."));
+  assert(html.includes("€15 off in Portugal")&&html.includes("Get €20 cash."));
   assert.equal(data.minimumWithdrawalMinor,1000); assert.equal(data.availableBalanceMinor,3000);
   assert.equal(data.referrals.find(r=>r.id===historical)?.economics.referrerRewardMinor,1000);
   await assert.rejects(sql.transaction(async tx=>{await tx.query("UPDATE referrals SET referrer_reward_minor=9999 WHERE id=$1",[historical]);}));

@@ -1,5 +1,6 @@
 import { isCurrency, type Currency } from "@/lib/domain/currency";
 import "server-only";
+import { creditWelcome, reverseRewards, walletReviewQuery, welcomeWallet } from "./welcome-cashback";
 
 import { randomUUID } from "node:crypto";
 import { LedgerService } from "@/lib/domain/services/ledger";
@@ -8,6 +9,7 @@ import { PostgresDomainRepository } from "@/lib/persistence/domain-postgres";
 import type { ReferralStatus } from "@/lib/domain/types";
 import type { SqlExecutor } from "@/lib/persistence/postgres";
 
+type PaymentEvent = { eventId: string; eventType: "consultation.paid" | "consultation.refunded"; attributionPublicId: string; patientReference: string; consultationReference: string; payloadHash?: string };
 export type FraudType = "SELF_REFERRAL" | "DUPLICATE_REFERRED_USER" | "SAME_DEVICE" | "SUSPICIOUS_IP" | "HIGH_VELOCITY" | "REFUNDED_CONSULTATION" | "DUPLICATE_PAYMENT_EVENT" | "MANUAL_FLAG";
 export type FraudDecision = "APPROVED" | "REJECTED" | "INVESTIGATING";
 export interface RuntimeCampaign { id: string; version: number; active: boolean; friendIncentiveMinor: number; referrerRewardMinor: number; holdingPeriodDays: number; }
@@ -59,7 +61,7 @@ export class PostgresOperationalRepository {
         if (input.enforceProgrammeRules) {
           const settings = (await tx.query<{ programme_enabled: boolean; minimum_withdrawal_minor: string }>("SELECT programme_enabled,minimum_withdrawal_minor FROM programme_settings ORDER BY version DESC LIMIT 1")).rows[0];
           if (!settings?.programme_enabled || Number(settings.minimum_withdrawal_minor) <= 0 || input.amountMinor < Number(settings.minimum_withdrawal_minor)) throw new Error("Withdrawals are unavailable or below the minimum.");
-          const review = await tx.query("SELECT id FROM referrals WHERE referrer_user_id=$1 AND status='FRAUD_REVIEW' LIMIT 1", [input.referralUserId]);
+          const review = await tx.query(walletReviewQuery, [input.referralUserId]);
           if (review.rows[0]) throw new Error("Withdrawal requires review.");
         }
         const balance = await tx.query<{ balance: string }>(`SELECT
@@ -98,7 +100,7 @@ export class PostgresOperationalRepository {
         if (row.status === "PAID") return {id:payoutId,status:row.status};
         if (row.status !== "REQUESTED") throw new Error("Payout cannot be marked paid.");
         await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))",[row.referral_user_id]);
-        if ((await tx.query("SELECT id FROM referrals WHERE referrer_user_id=$1 AND status='FRAUD_REVIEW' LIMIT 1",[row.referral_user_id])).rows[0]) throw new Error("Payout requires fraud review.");
+        if ((await tx.query(walletReviewQuery,[row.referral_user_id])).rows[0]) throw new Error("Payout requires fraud review.");
         const balance = (await tx.query<{balance:string}>("SELECT COALESCE(SUM(amount_minor),0)::text AS balance FROM reward_ledger WHERE referral_user_id=$1 AND currency=$2 AND status='EFFECTIVE'",[row.referral_user_id,row.currency])).rows[0];
         if (Number(row.amount_minor) > Number(balance.balance)) throw new Error("Payout balance is unavailable.");
         const debit = await tx.query<{id:string}>("INSERT INTO reward_ledger(referral_user_id,payout_request_id,type,amount_minor,idempotency_key,currency) VALUES ($1,$2,'PAYOUT',$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id",[row.referral_user_id,payoutId,-Number(row.amount_minor),idempotencyKey,row.currency]);
@@ -122,6 +124,7 @@ export class PostgresOperationalRepository {
       const target:ReferralStatus|null=decision==="APPROVED"?value.statusBeforeFraudReview:decision==="REJECTED"?"REJECTED":null;
       if(target && value.status==="FRAUD_REVIEW") {
         const lifecycle=new ReferralLifecycleService({transaction:async work=>work(repo)});
+        if (target==="REJECTED") await reverseRewards(tx,value.id);
         await lifecycle.transitionInTransaction(repo,{referralId:value.id,toStatus:target,source:"MANUAL",idempotencyKey:`fraud-resolution:${flagId}:${decision}`});
       }
       await tx.query("UPDATE fraud_flags SET status=$2::fraud_flag_status,resolved_by_admin_user_id=$3,resolved_at=CASE WHEN $2::fraud_flag_status IN ('APPROVED','REJECTED') THEN now() ELSE NULL END WHERE id=$1",[flagId,decision,actor?.adminUserId ?? null]);
@@ -143,25 +146,35 @@ export class PostgresOperationalRepository {
     | { status: "unsupported_checkout" }
     | { status: "self_referral" }
   > {
-    const result = await this.sql.query<{ friend_incentive_minor: number | string; currency: "EUR"; voucher_currency:Currency; referrer_patient_reference: string | null }>(
-      "SELECT a.friend_incentive_minor, a.voucher_base_currency AS currency, a.voucher_currency, ru.patient_reference AS referrer_patient_reference FROM referral_attributions a JOIN referral_codes rc ON rc.id=a.referral_code_id JOIN referral_users ru ON ru.id=rc.referral_user_id WHERE a.public_id=$1",
+    const result = await this.sql.query<{ friend_incentive_minor: number | string; currency: "EUR"; voucher_currency:Currency; welcome_cashback:boolean; referrer_patient_reference: string | null }>(
+      "SELECT a.friend_incentive_minor, a.voucher_base_currency AS currency, a.voucher_currency, a.welcome_cashback, ru.patient_reference AS referrer_patient_reference FROM referral_attributions a JOIN referral_codes rc ON rc.id=a.referral_code_id JOIN referral_users ru ON ru.id=rc.referral_user_id WHERE a.public_id=$1",
       [attributionPublicId],
     );
     const row = result.rows[0];
     if (!row) return { status: "unknown" };
     if (row.referrer_patient_reference === patientReference) return { status: "self_referral" };
+    // The checkout contract accepts a zero EUR discount. Cashback stays in Refer.
+    if (row.welcome_cashback) return {status:"ok",friendIncentiveMinor:0,currency:"EUR"};
     if (row.voucher_currency !== row.currency) return {status:"unsupported_checkout"};
     return { status: "ok", friendIncentiveMinor: Number(row.friend_incentive_minor), currency: row.currency };
   }
-  async processWebhook(input: { eventId: string; eventType: "consultation.paid" | "consultation.refunded"; attributionPublicId: string; patientReference: string; consultationReference: string; payloadHash?: string }) {
+  async processWebhook(input: PaymentEvent) {
+    for (let attempt=0; ; attempt++) {
+      try { return await this.processWebhookOnce(input); }
+      catch (error) {
+        if (attempt>=3 || !["40001","40P01"].includes((error as {code?:string}).code ?? "")) throw error;
+      }
+    }
+  }
+  private async processWebhookOnce(input: PaymentEvent) {
     return this.sql.transaction(async (tx) => {
       const claimed = await tx.query<{ event_id: string }>(
         "INSERT INTO webhook_events (event_id,event_type,payload_hash) VALUES ($1,$2,$3) ON CONFLICT (event_id) DO NOTHING RETURNING event_id",
         [input.eventId, input.eventType, input.payloadHash ?? "verified-webhook"],
       );
       if (!claimed.rows[0]) return { duplicate: true, unknownAttribution: false };
-      const source = await tx.query<{ attribution_id: string; referrer_user_id: string; referrer_patient_reference: string; campaign_id: string; campaign_version: number; programme_settings_version: number; friend_incentive_minor: number; referrer_reward_minor: number; currency: Currency; qualification_event: "consultation.paid"; holding_period_days: number; reward_cap_minor: number | null }>(
-        "SELECT a.id AS attribution_id, rc.referral_user_id AS referrer_user_id, ru.patient_reference AS referrer_patient_reference, a.campaign_id, a.campaign_version, a.programme_settings_version, a.friend_incentive_minor, a.referrer_reward_minor, a.currency, a.qualification_event, a.holding_period_days, a.reward_cap_minor FROM referral_attributions a JOIN referral_codes rc ON rc.id=a.referral_code_id JOIN referral_users ru ON ru.id=rc.referral_user_id WHERE a.public_id=$1",
+      const source = await tx.query<{ attribution_id: string; voucher_currency:Currency; welcome_cashback:boolean; referrer_user_id: string; referrer_patient_reference: string; campaign_id: string; campaign_version: number; programme_settings_version: number; friend_incentive_minor: number; referrer_reward_minor: number; currency: Currency; qualification_event: "consultation.paid"; holding_period_days: number; reward_cap_minor: number | null }>(
+        "SELECT a.id AS attribution_id, a.voucher_currency, a.welcome_cashback, rc.referral_user_id AS referrer_user_id, ru.patient_reference AS referrer_patient_reference, a.campaign_id, a.campaign_version, a.programme_settings_version, a.friend_incentive_minor, a.referrer_reward_minor, a.currency, a.qualification_event, a.holding_period_days, a.reward_cap_minor FROM referral_attributions a JOIN referral_codes rc ON rc.id=a.referral_code_id JOIN referral_users ru ON ru.id=rc.referral_user_id WHERE a.public_id=$1",
         [input.attributionPublicId],
       );
       const row = source.rows[0];
@@ -192,6 +205,12 @@ export class PostgresOperationalRepository {
         [row.referrer_user_id,row.attribution_id,duplicatePatient ? null : input.patientReference,duplicateConsultation ? null : input.consultationReference,row.campaign_id,row.campaign_version,row.programme_settings_version,row.friend_incentive_minor,row.referrer_reward_minor,row.currency,row.qualification_event,row.holding_period_days,row.reward_cap_minor],
       );
       const stored = (await tx.query<{ id: string; referred_patient_reference: string | null; consultation_reference: string | null }>("SELECT id,referred_patient_reference,consultation_reference FROM referrals WHERE attribution_id=$1 FOR UPDATE", [row.attribution_id])).rows[0]!;
+      // Later consultations on the same account must not affect the first pair of rewards.
+      if (stored.referred_patient_reference===input.patientReference && stored.consultation_reference &&
+          stored.consultation_reference!==input.consultationReference) {
+        await tx.query("UPDATE webhook_events SET processed_at=now() WHERE event_id=$1",[input.eventId]);
+        return {duplicate:false,unknownAttribution:false};
+      }
       duplicatePatient ||= stored.referred_patient_reference !== null && stored.referred_patient_reference !== input.patientReference;
       duplicateConsultation ||= stored.consultation_reference !== null && stored.consultation_reference !== input.consultationReference;
       if (!duplicatePatient && !duplicateConsultation && (stored.referred_patient_reference === null || stored.consultation_reference === null)) {
@@ -207,6 +226,15 @@ export class PostgresOperationalRepository {
       if (selfReferral) fraudTypes.push("SELF_REFERRAL");
       if (duplicatePatient) fraudTypes.push("DUPLICATE_REFERRED_USER");
       if (duplicateConsultation) fraudTypes.push("DUPLICATE_PAYMENT_EVENT");
+      let friendWallet: string | null = null;
+      if (!fraudTypes.length && row.welcome_cashback && input.eventType==="consultation.paid" &&
+          ["ATTRIBUTED","REGISTERED","BOOKED","PAID"].includes(current.status)) {
+        friendWallet = await welcomeWallet(tx,input.patientReference,row.voucher_currency);
+        if (!friendWallet) {
+          fraudTypes.push("MANUAL_FLAG");
+          await this.audit(tx,"WELCOME_MARKET_MISMATCH","referral",referralId);
+        }
+      }
       for (const type of fraudTypes) await this.flagWebhookFraud(tx, referralId, type);
       if (fraudTypes.length > 0) {
         await tx.query("UPDATE webhook_events SET processed_at=now() WHERE event_id=$1", [input.eventId]);
@@ -223,12 +251,20 @@ export class PostgresOperationalRepository {
         const paid = await repo.findReferral(referralId);
         if (paid?.status === "PAID") {
           await lifecycle.transitionInTransaction(repo, { referralId, toStatus: "QUALIFIED", source: "WEBHOOK", idempotencyKey: `webhook:${input.eventId}:QUALIFIED` });
-          await ledger.postInTransaction(repo, { referralId, type: "CREDIT", amountMinor: paid.economics.referrerRewardMinor, idempotencyKey: `webhook:${input.eventId}:CREDIT` });
+          if (Number(paid.economics.referrerRewardMinor)>0) await ledger.postInTransaction(repo, { referralId, type: "CREDIT", amountMinor: paid.economics.referrerRewardMinor, idempotencyKey: `webhook:${input.eventId}:CREDIT` });
+          if (row.welcome_cashback) {
+            if (!friendWallet) throw Error("Cashback account is unavailable.");
+            await creditWelcome(tx,referralId,friendWallet);
+          }
         }
-      } else if (["PAID","QUALIFIED","PAYABLE"].includes(current.status)) {
-        await lifecycle.transitionInTransaction(repo, { referralId, toStatus: "REFUNDED", source: "WEBHOOK", idempotencyKey: `webhook:${input.eventId}:REFUNDED` });
-        const credit = await tx.query<{ amount_minor: number }>("SELECT amount_minor FROM reward_ledger WHERE referral_id=$1 AND type='CREDIT' AND status='EFFECTIVE' LIMIT 1", [referralId]);
-        if (credit.rows[0]) await ledger.postInTransaction(repo, { referralId, type: "REVERSAL", amountMinor: -Number(credit.rows[0].amount_minor), idempotencyKey: `webhook:${input.eventId}:REVERSAL` });
+      } else {
+        if (["ATTRIBUTED","REGISTERED","BOOKED"].includes(current.status)) {
+          // Out-of-order refund prevents a delayed paid event from issuing either credit.
+          await lifecycle.transitionInTransaction(repo,{referralId,toStatus:"CANCELLED",source:"WEBHOOK",idempotencyKey:`webhook:${input.eventId}:CANCELLED`});
+        } else if (["PAID","QUALIFIED","PAYABLE"].includes(current.status)) {
+          await lifecycle.transitionInTransaction(repo,{referralId,toStatus:"REFUNDED",source:"WEBHOOK",idempotencyKey:`webhook:${input.eventId}:REFUNDED`});
+        }
+        await reverseRewards(tx,referralId);
       }
       await tx.query("UPDATE webhook_events SET processed_at=now() WHERE event_id=$1", [input.eventId]);
       await this.audit(tx,"WEBHOOK_PROCESSED","webhook", referralId);
