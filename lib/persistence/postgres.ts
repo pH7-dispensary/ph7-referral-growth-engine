@@ -15,6 +15,7 @@ export interface SqlExecutor {
 }
 
 export interface AttributionEconomicsRecord {
+  readonly voucherCurrency?: import("@/lib/domain/currency").Currency;
   readonly campaignVersion: number;
   readonly programmeSettingsVersion: number;
   readonly friendIncentiveMinor: number;
@@ -43,6 +44,7 @@ export interface StoredAttributionRecord extends AttributionEconomicsRecord {
 }
 
 interface AttributionRow {
+  voucher_currency: import("@/lib/domain/currency").Currency;
   id: string;
   public_id: string;
   journey_context_hash: string;
@@ -61,14 +63,14 @@ const attributionColumns = `
   id, public_id, journey_context_hash, campaign_version,
   programme_settings_version, friend_incentive_minor,
   referrer_reward_minor, currency, qualification_event,
-  holding_period_days, reward_cap_minor, created_at`;
+  holding_period_days, reward_cap_minor, voucher_currency, created_at`;
 
 function mapAttribution(row: AttributionRow): StoredAttributionRecord {
   return Object.freeze({
     id: row.id, publicId: row.public_id, journeyContextHash: row.journey_context_hash,
     campaignVersion: row.campaign_version, programmeSettingsVersion: row.programme_settings_version,
     friendIncentiveMinor: row.friend_incentive_minor, referrerRewardMinor: row.referrer_reward_minor,
-    currency: row.currency, qualificationEvent: row.qualification_event,
+    voucherCurrency:row.voucher_currency, currency: row.currency, qualificationEvent: row.qualification_event,
     holdingPeriodDays: row.holding_period_days, rewardCapMinor: row.reward_cap_minor,
     createdAt: new Date(row.created_at),
   });
@@ -96,13 +98,13 @@ export class PostgresAttributionRepository {
         `INSERT INTO referral_attributions (
           referral_code_id, campaign_id, campaign_version, programme_settings_version,
           friend_incentive_minor, referrer_reward_minor, currency, qualification_event,
-          holding_period_days, reward_cap_minor, public_id, journey_context_hash
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          holding_period_days, reward_cap_minor, public_id, journey_context_hash, voucher_currency
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         ON CONFLICT (journey_context_hash) DO NOTHING
         RETURNING ${attributionColumns}`,
         [input.referralCodeId, input.campaignId, input.campaignVersion, input.programmeSettingsVersion,
           input.friendIncentiveMinor, input.referrerRewardMinor, input.currency, input.qualificationEvent,
-          input.holdingPeriodDays, input.rewardCapMinor, input.publicId, input.journeyContextHash],
+          input.holdingPeriodDays, input.rewardCapMinor, input.publicId, input.journeyContextHash,input.voucherCurrency ?? "EUR"],
       );
       if (insert.rows[0]) return { attribution: mapAttribution(insert.rows[0]), created: true };
 

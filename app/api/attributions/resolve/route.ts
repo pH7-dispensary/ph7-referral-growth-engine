@@ -19,6 +19,7 @@ const requestSchema = z.object({
 type Resolution =
   | { status: "ok"; friendIncentiveMinor: number; currency: "EUR" }
   | { status: "unknown" }
+  | { status: "unsupported_checkout" }
   | { status: "self_referral" };
 
 export type AttributionResolveDependencies = {
@@ -57,6 +58,7 @@ export async function handleAttributionResolve(request: Request, dependencies: A
     return json({ error: "temporarily_unavailable" }, 503);
   }
   if (resolution.status === "unknown") return json({ error: "unknown_attribution" }, 404);
+  if (resolution.status === "unsupported_checkout") return json({error:"unsupported_checkout"},422);
   if (resolution.status === "self_referral") return json({ error: "self_referral" }, 409);
   return json({
     attribution_id: parsed.attribution_id,

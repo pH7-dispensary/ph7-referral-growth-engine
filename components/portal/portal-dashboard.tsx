@@ -14,7 +14,7 @@ import { BackToPh7 } from "@/components/portal/back-to-ph7";
 const payoutLabels = { REQUESTED: "Withdrawal requested", PAID: "Paid", REJECTED: "Not approved", CANCELLED: "Cancelled" };
 
 function shareCopy(): string {
-  return `Here’s my pH7 invitation. You can get a voucher towards your first eligible consultation. I may earn a cash reward if you use it.`;
+  return `Here’s my pH7 invitation. Welcome vouchers are redeemable at eligible Viva checkouts. I may earn a cash reward if you use it.`;
 }
 
 export function PortalDashboard({
@@ -47,7 +47,7 @@ export function PortalDashboard({
       <section className="portal-hero" aria-labelledby="welcome-title">
         <p className="eyebrow">pH7 Refer</p>
         <h1 id="welcome-title"><span>Give {money(data.friendIncentiveMinor,data.currency ?? "EUR")}.</span> <span>Get {money(data.currentRewardMinor,data.currency ?? "EUR")} cash.</span></h1>
-        <p>Give a friend {money(data.friendIncentiveMinor,data.currency ?? "EUR")} off their first qualifying consultation in their own currency. You’ll earn {money(data.currentRewardMinor,data.currency ?? "EUR")} in cash after they complete and pay for it.</p>
+        <p>Your friend chooses their voucher currency. Redemption is currently limited to eligible Viva checkouts in Portugal. You’ll earn {money(data.currentRewardMinor,data.currency ?? "EUR")} in cash after their first qualifying paid consultation.</p>
         <SectionLink className="portal-text-link" target="how-title">How your reward works <span aria-hidden="true">↗</span></SectionLink>
       </section>
 

@@ -23,21 +23,21 @@ export class DatabaseAttributionService {
     return row ? { kind: "available", offer: toOffer(row) } : { kind: "unavailable", reason: "INVALID_CODE" };
   }
 
-  async createOrResolveAttribution(input: { code: string; journeyId: string; now?: Date }): Promise<{ attribution: OpaqueAttribution; created: boolean }> {
+  async createOrResolveAttribution(input: { code: string; voucherCurrency?: import("@/lib/domain/currency").Currency; journeyId: string; now?: Date }): Promise<{ attribution: OpaqueAttribution; created: boolean }> {
     const now = input.now ?? new Date(); const code = input.code.trim().toUpperCase();
     const offer = await this.resolveOffer(code, now);
     if (offer.kind === "unavailable") throw new FunnelAccessError(offer.reason);
     const row = await this.findOffer(code, now);
     if (!row) throw new FunnelAccessError("UNAVAILABLE");
     const result = await this.attributions.createOrResolve({
-      referralCodeId: row.referral_code_id, campaignId: row.campaign_id, campaignVersion: row.campaign_version,
+      voucherCurrency:input.voucherCurrency, referralCodeId: row.referral_code_id, campaignId: row.campaign_id, campaignVersion: row.campaign_version,
       programmeSettingsVersion: row.programme_settings_version, friendIncentiveMinor: row.friend_incentive_minor,
       referrerRewardMinor: row.referrer_reward_minor, currency: row.currency, qualificationEvent: row.qualification_event,
       holdingPeriodDays: row.holding_period_days, rewardCapMinor: row.reward_cap_minor,
       publicId: `attr_${randomUUID().replaceAll("-", "")}`, journeyContextHash: contextHash(input.journeyId, code),
     });
     const attribution = result.attribution;
-    return { created: result.created, attribution: Object.freeze({ attributionId: attribution.publicId, code, contextKey: contextHash(input.journeyId, code), economics: Object.freeze({ campaignId: row.campaign_id, campaignVersion: attribution.campaignVersion, programmeSettingsVersion: attribution.programmeSettingsVersion, friendIncentiveMinor: attribution.friendIncentiveMinor, referrerRewardMinor: attribution.referrerRewardMinor, currency: attribution.currency, qualificationEvent: "consultation.paid", holdingPeriodDays: attribution.holdingPeriodDays, rewardCapMinor: attribution.rewardCapMinor, capturedAt: attribution.createdAt }), createdAt: attribution.createdAt }) };
+    return { created: result.created, attribution: Object.freeze({ attributionId: attribution.publicId, code, contextKey: contextHash(input.journeyId, code), economics: Object.freeze({ campaignId: row.campaign_id, campaignVersion: attribution.campaignVersion, programmeSettingsVersion: attribution.programmeSettingsVersion, friendIncentiveMinor: attribution.friendIncentiveMinor, referrerRewardMinor: attribution.referrerRewardMinor, voucherCurrency:attribution.voucherCurrency,currency: attribution.currency, qualificationEvent: "consultation.paid", holdingPeriodDays: attribution.holdingPeriodDays, rewardCapMinor: attribution.rewardCapMinor, capturedAt: attribution.createdAt }), createdAt: attribution.createdAt }) };
   }
 
   async findAttribution(publicId: string): Promise<OpaqueAttribution | null> {
@@ -46,7 +46,7 @@ export class DatabaseAttributionService {
     if (!attribution) return null;
     const code = await this.sql.query<{ code: string }>("SELECT code FROM referral_codes WHERE id = (SELECT referral_code_id FROM referral_attributions WHERE id = $1)", [attribution.id]);
     if (!code.rows[0]) return null;
-    return Object.freeze({ attributionId: attribution.publicId, code: code.rows[0].code, contextKey: attribution.journeyContextHash, economics: Object.freeze({ campaignId: "internal", campaignVersion: attribution.campaignVersion, programmeSettingsVersion: attribution.programmeSettingsVersion, friendIncentiveMinor: attribution.friendIncentiveMinor, referrerRewardMinor: attribution.referrerRewardMinor, currency: attribution.currency, qualificationEvent: "consultation.paid", holdingPeriodDays: attribution.holdingPeriodDays, rewardCapMinor: attribution.rewardCapMinor, capturedAt: attribution.createdAt }), createdAt: attribution.createdAt });
+    return Object.freeze({ attributionId: attribution.publicId, code: code.rows[0].code, contextKey: attribution.journeyContextHash, economics: Object.freeze({ campaignId: "internal", campaignVersion: attribution.campaignVersion, programmeSettingsVersion: attribution.programmeSettingsVersion, friendIncentiveMinor: attribution.friendIncentiveMinor, referrerRewardMinor: attribution.referrerRewardMinor, voucherCurrency:attribution.voucherCurrency,currency: attribution.currency, qualificationEvent: "consultation.paid", holdingPeriodDays: attribution.holdingPeriodDays, rewardCapMinor: attribution.rewardCapMinor, capturedAt: attribution.createdAt }), createdAt: attribution.createdAt });
   }
 
   private async findOffer(code: string, now: Date): Promise<OfferRow | null> {

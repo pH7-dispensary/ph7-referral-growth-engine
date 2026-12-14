@@ -16,19 +16,19 @@ export function FriendFunnel({ offer }: { offer: FriendOffer }) {
         <h1>You’ve been invited to try pH7.</h1>
         <p>Use your invitation when you join. There’s no obligation to book.</p>
       </section>
-      <section className="friend-offer-card" aria-label="Your referral offer">
-        <p className="eyebrow">Your welcome voucher</p>
-        <strong>{money(offer.friendIncentiveMinor,"GBP")} · {money(offer.friendIncentiveMinor,"EUR")} · {money(offer.friendIncentiveMinor,"AUD")}</strong>
-        <p>One voucher towards your first eligible consultation. Check the discount in your checkout currency before you pay.</p>
-      </section>
-      <section className="funnel-steps" aria-labelledby="friend-steps-title">
-        <p className="eyebrow">What happens next</p><h2 id="friend-steps-title">A simple start</h2>
-        <ol><li><span>1</span>Continue to pH7 using this invitation.</li><li><span>2</span>Choose the care that is right for you.</li><li><span>3</span>Check your voucher at checkout. Your friend may earn a cash reward when you pay.</li></ol>
-      </section>
       <form action={`/r/${offer.code}/continue`} method="post" className="funnel-cta">
-        <input name="code" type="hidden" value={offer.code} />
+        <fieldset className="friend-markets">
+          <legend>Your welcome voucher</legend>
+          <p>Choose your own checkout currency.</p>
+          {(["GBP","EUR","AUD"] as const).map(c=><label key={c}>
+            <input type="radio" name="voucherCurrency" required value={c}/>
+            <span>{c==="EUR"?"Portugal":c==="GBP"?"United Kingdom":"Australia"}</span>
+            <strong>{money(offer.friendIncentiveMinor,c)}</strong>
+          </label>)}
+        </fieldset>
+        <div className="friend-terms">Only eligible Viva checkouts in Portugal can apply a euro voucher to your first consultation. UK and Australian checkout redemption is currently unavailable.</div>
         <button className="button button-dark button-full" type="submit">Continue to pH7</button>
-        <p>Continuing links your visit to your friend’s invitation.</p>
+        <p>Continuing links your visit to this invitation. Your friend may earn a reward after your first eligible paid consultation.</p>
       </form>
     </FunnelFrame>
   );
