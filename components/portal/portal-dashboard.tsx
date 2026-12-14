@@ -14,7 +14,7 @@ import { BackToPh7 } from "@/components/portal/back-to-ph7";
 const payoutLabels = { REQUESTED: "Withdrawal requested", PAID: "Paid", REJECTED: "Not approved", CANCELLED: "Cancelled" };
 
 function shareCopy(): string {
-  return `Here’s my pH7 invitation. Welcome vouchers are redeemable at eligible Viva checkouts. I may earn a cash reward if you use it.`;
+  return `Here’s my invitation to pH7. Take a look whenever you like. I may earn a reward after your first paid consultation.`;
 }
 
 export function PortalDashboard({
@@ -46,8 +46,8 @@ export function PortalDashboard({
       <div className="portal-intro">
       <section className="portal-hero" aria-labelledby="welcome-title">
         <p className="eyebrow">pH7 Refer</p>
-        <h1 id="welcome-title"><span>Give {money(data.friendIncentiveMinor,data.currency ?? "EUR")}.</span> <span>Get {money(data.currentRewardMinor,data.currency ?? "EUR")} cash.</span></h1>
-        <p>Your friend chooses their voucher currency. Redemption is currently limited to eligible Viva checkouts in Portugal. You’ll earn {money(data.currentRewardMinor,data.currency ?? "EUR")} in cash after their first qualifying paid consultation.</p>
+        <h1 id="welcome-title"><span>{data.currency && data.currency!=="EUR" ? "Invite a friend." : "Give "+money(data.friendIncentiveMinor,"EUR")+"."}</span> <span>Get {money(data.currentRewardMinor,data.currency ?? "EUR")} cash.</span></h1>
+        <p>Eligible friends in Portugal can save {money(data.friendIncentiveMinor,"EUR")} on their first consultation. You’ll earn {money(data.currentRewardMinor,data.currency ?? "EUR")} in cash after their first qualifying paid consultation.</p>
         <SectionLink className="portal-text-link" target="how-title">How your reward works <span aria-hidden="true">↗</span></SectionLink>
       </section>
 
@@ -69,7 +69,7 @@ export function PortalDashboard({
 
       <section id="rewards" tabIndex={-1} className="portal-rewards" aria-labelledby="balance-title">
         <div className="section-heading"><h2 id="balance-title">Your cash rewards</h2></div>
-        <p className="cash-explainer">Referral rewards are paid to you in cash, not pH7 credit.</p>
+        <p className="cash-explainer">Withdraw your cash rewards by bank transfer.</p>
         {data.wallets && data.wallets.length > 1 && <nav aria-label="Reward currencies">{data.wallets.map(c =>
           <Link className="button button-soft" key={c} aria-current={wallet===c?"page":undefined} href={"/portal?wallet="+c+"#rewards"}>{c}{wallet===c?" ✓":""}</Link>)}</nav>}
         <div className="balance-grid">

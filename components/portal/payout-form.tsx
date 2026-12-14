@@ -37,6 +37,7 @@ export function PayoutForm({
   const { canRequest: canWithdraw, reason: disabledReason } = withdrawalPresentation(availableBalanceMinor, minimumWithdrawalMinor, hasAction, underReview,currency);
   const [state, formAction, isPending] = useActionState(action ?? unavailablePayoutAction, initialPayoutActionState);
   const [newAccount, setNewAccount] = useState(!savedAccount);
+  const [method,setMethod]=useState(currency==="GBP"?"UK":currency==="AUD"?"AU":"IBAN");
   const [submittedMask, setSubmittedMask] = useState("");
   const confirmationRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -62,7 +63,7 @@ export function PayoutForm({
     <form action={formAction} className="payout-form" aria-busy={isPending} onSubmit={event => {
       const keyField = event.currentTarget.elements.namedItem("requestKey") as HTMLInputElement;
       if (!keyField.value) keyField.value = crypto.randomUUID();
-      const iban = new FormData(event.currentTarget).get("iban");
+      const iban = new FormData(event.currentTarget).get(method==="IBAN"?"iban":"number");
       setSubmittedMask(typeof iban === "string" ? maskIban(iban) : savedAccount?.accountMask ?? "");
     }}>
       <input type="hidden" name="currency" value={currency}/>
@@ -85,10 +86,23 @@ export function PayoutForm({
         Account holder name
         <input autoComplete="name" disabled={isPending || !canWithdraw} name="accountHolderName" required maxLength={120} placeholder="Name on the account" />
       </label>
-      <label>
+      {currency==="GBP" ? <label>Bank details
+        <select name="method" value={method} disabled={isPending || !canWithdraw} onChange={e=>setMethod(e.target.value)}>
+          <option value="UK">UK sort code and account number</option>
+          <option value="IBAN">IBAN</option>
+        </select>
+      </label> : <input type="hidden" name="method" value={method}/>}
+      {method==="IBAN" ? <label>
         IBAN
         <input autoComplete="off" autoCapitalize="characters" disabled={isPending || !canWithdraw} inputMode="text" name="iban" required maxLength={42} placeholder="Your IBAN" spellCheck={false} />
-      </label>
+      </label> : <>
+        <label>{method==="UK"?"Sort code":"BSB"}
+          <input name="routing" required autoComplete="off" inputMode="numeric" maxLength={12} pattern={method==="UK"?"[0-9]{2}[ ]?(?:-)?[0-9]{2}[ ]?(?:-)?[0-9]{2}":"[0-9]{3}[ ]?(?:-)?[0-9]{3}"} title="Enter six digits" placeholder={method==="UK"?"00-00-00":"000-000"} disabled={isPending || !canWithdraw}/>
+        </label>
+        <label>Account number
+          <input name="number" required autoComplete="off" inputMode="numeric" maxLength={18} pattern={method==="UK"?"(?:[0-9] *){8}":"(?:[0-9] *){6,9}"} title={method==="UK"?"Enter 8 digits":"Enter 6 to 9 digits"} placeholder={method==="UK"?"8 digits":"6 to 9 digits"} disabled={isPending || !canWithdraw}/>
+        </label>
+      </>}
       {savedAccount ? <button className="portal-text-link" type="button" disabled={isPending} onClick={() => setNewAccount(false)}>Use saved account {savedAccount.accountMask}</button> : null}
       </>}
       <label>

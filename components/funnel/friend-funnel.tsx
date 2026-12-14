@@ -12,23 +12,22 @@ export function FriendFunnel({ offer }: { offer: FriendOffer }) {
   return (
     <FunnelFrame>
       <section className="funnel-hero">
-        <p className="eyebrow">A welcome from a friend</p>
-        <h1>You’ve been invited to try pH7.</h1>
-        <p>Use your invitation when you join. There’s no obligation to book.</p>
+        <h1>A welcome from a friend</h1>
+        <p>Explore online consultations with pH7. There’s no obligation to book.</p>
       </section>
       <form action={`/r/${offer.code}/continue`} method="post" className="funnel-cta">
         <fieldset className="friend-markets">
-          <legend>Your welcome voucher</legend>
-          <p>Choose your own checkout currency.</p>
-          {(["GBP","EUR","AUD"] as const).map(c=><label key={c}>
+          <legend>Where are you based?</legend>
+          {(["EUR","GBP","AUD"] as const).map(c=><label key={c}>
             <input type="radio" name="voucherCurrency" required value={c}/>
             <span>{c==="EUR"?"Portugal":c==="GBP"?"United Kingdom":"Australia"}</span>
-            <strong>{money(offer.friendIncentiveMinor,c)}</strong>
+            {c==="EUR" && <strong>{money(offer.friendIncentiveMinor,c)} off</strong>}
           </label>)}
         </fieldset>
-        <div className="friend-terms">Only eligible Viva checkouts in Portugal can apply a euro voucher to your first consultation. UK and Australian checkout redemption is currently unavailable.</div>
+        <div className="friend-terms">In Portugal, eligible new patients get {money(offer.friendIncentiveMinor,"EUR")} off their first consultation. UK and Australian vouchers aren’t available yet.</div>
         <button className="button button-dark button-full" type="submit">Continue to pH7</button>
-        <p>Continuing links your visit to this invitation. Your friend may earn a reward after your first eligible paid consultation.</p>
+        <p>Continuing links this invitation to your visit. Your friend may earn a reward after your first qualifying paid consultation.</p>
+        <Link className="friend-skip" href="/">No thanks</Link>
       </form>
     </FunnelFrame>
   );

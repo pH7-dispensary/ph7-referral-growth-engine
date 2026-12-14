@@ -41,3 +41,31 @@ export const payoutRequestSchema = z.object({
 });
 
 export type PayoutRequestInput = z.infer<typeof payoutRequestSchema>;
+
+export type Destination =
+  | { method:"IBAN"; iban:string }
+  | { method:"UK"|"AU"; routing:string; number:string };
+
+export function readDestination(form:FormData, currency:"EUR"|"GBP"|"AUD"):Destination {
+  const method=form.get("method") ?? "IBAN";
+  const invalid=()=>{throw new Error("Invalid bank details.");};
+  if (method==="IBAN" && currency!=="AUD") {
+    const raw=form.get("iban");
+    if (typeof raw!=="string" || raw.length>80 || !isValidIban(raw) || form.has("routing") || form.has("number")) return invalid();
+    return {method,iban:normaliseIban(raw)};
+  }
+  if (!((method==="UK" && currency==="GBP") || (method==="AU" && currency==="AUD")) || form.has("iban")) return invalid();
+  function digits(field:string) {
+    const raw=form.get(field);
+    if (typeof raw!=="string" || raw.length>20 || !/^[0-9 -]+$/.test(raw)) return invalid();
+    return raw.replace(/[ -]/g,"");
+  }
+  const routing=digits("routing"),number=digits("number");
+  if (!/^\d{6}$/.test(routing) || routing==="000000" || /^0+$/.test(number) ||
+      !(method==="UK"?/^\d{8}$/:/^\d{6,9}$/).test(number)) return invalid();
+  return {method,routing,number};
+}
+
+export function destinationLabel(version:number) {
+  return version===2?"UK account":version===3?"Australian account":version===1?"IBAN":"Bank account";
+}

@@ -426,3 +426,8 @@ Referral search accepts independent reward and voucher currencies. A cross-borde
 
 ### Local invitation inbox
 The paired development preview uses three fictional recipients and preset messages. A signed send writes one in-memory envelope per activation for up to 24 hours. A retry recovers the same receipt. Opening the separate reader link or declining has no effect on Card access. There is no contact upload, external messaging, attribution or payment. This is a test transport only. A production launch would need an authenticated sending provider receipt to enforce sending without waiting for recipient activity.
+
+### Regional withdrawal requests and invitations
+The selected reward wallet sets the bank form. Euro withdrawals use IBAN. Sterling supports a UK sort code and account number or IBAN. Australian dollars use BSB and account number. Account format validation does not establish bank ownership. A recipient can continue without booking. The friend’s supported discount is separate from the sender’s reward, which still requires the signed first qualifying paid consultation event.
+
+The secure operator workflow uses decryptDestination for all formats. Existing version 1 IBANs remain readable. Version 2 stores UK details and version 3 stores Australian details in the existing encrypted column. The authenticated encryption binds each domestic format to its owner. Retain leading zeroes. Only masked details and the account type appear in the admin queue. Verify the actual manual transfer before marking it paid. No ledger change or account migration is required.

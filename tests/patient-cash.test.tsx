@@ -15,8 +15,9 @@ describe("cash offer and withdrawal presentation", () => {
     const html = renderToStaticMarkup(<PortalDashboard data={data} qrSvg="<svg/>" />);
     expect(html).toContain(give); expect(html).toContain(get);
     expect(html).toContain("in cash after their first qualifying paid consultation.");
-    expect(html).toContain("Redemption is currently limited to eligible Viva checkouts in Portugal.");
-    expect(html).toContain("Referral rewards are paid to you in cash, not pH7 credit.");
+    expect(html).toContain("Eligible friends in Portugal");
+    expect(html).not.toMatch(/viva/i);
+    expect(html).toContain("Withdraw your cash rewards by bank transfer.");
     expect(data.referrals[0].economics.referrerRewardMinor).toBe(1000);
     expect(data.availableBalanceMinor).toBe(2000);
   });

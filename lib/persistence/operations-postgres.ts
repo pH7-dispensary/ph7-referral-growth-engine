@@ -70,11 +70,15 @@ export class PostgresOperationalRepository {
         let accountMask: string;
         if (input.bankDetails) {
           const bank = input.bankDetails;
+          if (input.enforceProgrammeRules && !(currency==="EUR"?[1]:currency==="GBP"?[1,2]:[3]).includes(bank.ibanEncrypted[0])) throw Error("Bank details do not match wallet.");
           accountId = (await tx.query<{ id: string }>("INSERT INTO payout_accounts(referral_user_id,account_holder_name,iban_encrypted,iban_last4) VALUES ($1,$2,$3,$4) RETURNING id", [input.referralUserId, bank.accountHolderName, bank.ibanEncrypted, bank.ibanLast4])).rows[0].id;
           accountMask=`•••• ${bank.ibanLast4}`;
           await this.audit(tx, "PAYOUT_DETAILS_SAVED", "payout_account", accountId, actor);
         } else {
-          const account = await tx.query<{iban_last4:string}>("SELECT id,iban_last4 FROM payout_accounts WHERE id=$1 AND referral_user_id=$2", [accountId, input.referralUserId]);
+          const account = await tx.query<{iban_last4:string}>(`SELECT a.id,a.iban_last4 FROM payout_accounts a WHERE a.id=$1 AND a.referral_user_id=$2
+            AND ($3::boolean IS FALSE OR (get_byte(a.iban_encrypted,0)=ANY($4::integer[]) AND (($5='EUR' AND NOT EXISTS(SELECT 1 FROM payout_requests p WHERE p.payout_account_id=a.id)) OR EXISTS(
+              SELECT 1 FROM payout_requests p WHERE p.referral_user_id=a.referral_user_id AND p.payout_account_id=a.id AND p.currency=$5))))`,
+            [accountId,input.referralUserId,Boolean(input.enforceProgrammeRules),currency==="EUR"?[1]:currency==="GBP"?[1,2]:[3],currency]);
           if (!account.rows[0]) throw new Error("Payout account is unavailable.");
           accountMask=`•••• ${account.rows[0].iban_last4}`;
         }

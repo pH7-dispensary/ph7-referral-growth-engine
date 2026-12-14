@@ -309,3 +309,20 @@ h1 { font-size:clamp(36px,9vw,58px); letter-spacing:-.055em; line-height:1.02; m
 @media(max-width: 720px) {
   .admin-referral-filters, .admin-payout-filters, .admin-wallets { grid-template-columns: minmax(0,1fr) }
 }
+
+.funnel-shell {font-family:var(--font-manrope),sans-serif;max-width:520px;padding-bottom:24px}
+.funnel-shell .funnel-header {margin-bottom:clamp(20px,4vh,40px)}
+.funnel-hero h1 {font-size:clamp(35px,9vw,48px);font-weight:650;line-height:1.08;text-wrap:balance}
+.funnel-hero {margin-bottom:22px}
+.funnel-cta {box-shadow:0 14px 42px #222e3c0a;padding:clamp(16px,4vw,28px)}
+.friend-markets label {color:var(--ink);border-color:var(--line);padding:12px;flex-wrap:wrap}
+.friend-markets legend {font-size:1.18rem;margin-bottom:8px}
+.friend-markets label:has(:checked) {background:var(--snow);border-color:#805538}
+.friend-markets input {accent-color:#805538}
+.friend-markets strong {font-size:1rem;color:var(--ink);background:linear-gradient(110deg,#d0d2d4,#fafafa,#dedede);border-radius:16px;padding:5px 12px}
+.friend-terms,.funnel-cta p {color:#525558;font-size:.87rem;line-height:1.5}
+.friend-terms {margin:14px 0 20px}
+.funnel-cta .button-dark {background:var(--ink)}
+.friend-skip {min-height:44px;align-items:center;display:flex;justify-content:center;font-weight:650;font-size:.9rem;color:var(--ink);margin-top:6px}
+@media (prefers-reduced-motion:no-preference){.friend-markets label:has(:checked) strong{animation:welcome .24s ease-out both}}
+@keyframes welcome {from {transform:translateY(3px);opacity:.65}}

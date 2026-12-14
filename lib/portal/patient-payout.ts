@@ -4,8 +4,8 @@ import { hasPatientAccess } from "@/lib/auth/authorization";
 import type { StoredSession } from "@/lib/auth/types";
 import type { SqlExecutor } from "@/lib/persistence/postgres";
 import { PostgresOperationalRepository } from "@/lib/persistence/operations-postgres";
-import { isValidIban, normaliseIban } from "@/lib/portal/payout";
-import { encryptPayoutIban, payoutStorageConfigured } from "@/lib/portal/payout-encryption";
+import { readDestination } from "@/lib/portal/payout";
+import { encryptDestination, payoutStorageConfigured } from "@/lib/portal/payout-encryption";
 
 /** Called only after the action verifies the session and its CSRF token. */
 export async function requestPatientCashPayout(sql: SqlExecutor, session: StoredSession | null, form: FormData) {
@@ -24,10 +24,10 @@ export async function requestPatientCashPayout(sql: SqlExecutor, session: Stored
     return new PostgresOperationalRepository(sql).requestPayout({ ...base, payoutAccountId });
   }
   const holder = form.get("accountHolderName");
-  const rawIban = form.get("iban");
-  if (typeof holder !== "string" || holder.trim().length < 2 || holder.trim().length > 120 || typeof rawIban !== "string" || rawIban.length > 80 || !isValidIban(rawIban)) throw new Error("Invalid bank details.");
-  const iban = normaliseIban(rawIban);
+  if (typeof holder!=="string" || holder.trim().length<2 || holder.trim().length>120 || /[\r\n]/.test(holder)) throw new Error("Invalid bank details.");
+  const destination=readDestination(form,currency);
+  const account=destination.method==="IBAN"?destination.iban:destination.number;
   return new PostgresOperationalRepository(sql).requestPayout({ ...base, bankDetails: {
-    accountHolderName: holder.trim(), ibanEncrypted: encryptPayoutIban(iban, referralUserId), ibanLast4: iban.slice(-4),
+    accountHolderName:holder.trim(),ibanEncrypted:encryptDestination(destination,referralUserId),ibanLast4:account.slice(-4),
   } });
 }

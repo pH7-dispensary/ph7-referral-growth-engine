@@ -1,3 +1,4 @@
+import {destinationLabel} from "@/lib/portal/payout";
 import { isCurrency, type Currency } from "@/lib/domain/currency";
 import "server-only";
 
@@ -63,6 +64,7 @@ export interface ReferralDetail extends ReferralRow {
   flags: FraudRow[];
 }
 export interface PayoutRow {
+  destination?:string;
   currency: Currency;
   id: string; referrerReference: string; amountMinor: number; status: string; accountMask: string;
   requestedAt: Date; paidAt: Date | null; availableBalanceMinor: number;
@@ -190,15 +192,15 @@ export async function getFounderDashboardData(input: FounderFilters = {}, sql: S
 
 type ReferralQueryRow={voucher_currency:Currency;currency:Currency;id:string;public_attribution_id:string;patient_reference:string;referred_patient_reference:string|null;campaign_id:string;campaign_version:number;friend_incentive_minor:string;referrer_reward_minor:string;status:ReferralStatus;created_at:Date|string;qualified_at:Date|string|null;payout_status:string|null;fraud_status:string|null};
 const referralSelect=`SELECT r.id,r.currency,a.voucher_currency,a.public_id public_attribution_id,ru.patient_reference,r.referred_patient_reference,r.campaign_id,r.campaign_version,r.friend_incentive_minor::text,r.referrer_reward_minor::text,r.status,r.created_at,(SELECT max(occurred_at) FROM referral_events e WHERE e.referral_id=r.id AND e.to_status='QUALIFIED') qualified_at,(SELECT p.status::text FROM payout_requests p WHERE p.referral_user_id=r.referrer_user_id AND p.currency=r.currency ORDER BY p.requested_at DESC LIMIT 1) payout_status,(SELECT f.status::text FROM fraud_flags f WHERE f.referral_id=r.id ORDER BY f.created_at DESC LIMIT 1) fraud_status FROM referrals r JOIN referral_attributions a ON a.id=r.attribution_id JOIN referral_users ru ON ru.id=r.referrer_user_id`;
-type PayoutQueryRow={currency:Currency;id:string;patient_reference:string;amount_minor:string;status:string;iban_last4:string;requested_at:Date|string;paid_at:Date|string|null;available_balance:string};
-const payoutSelect=`SELECT p.id,p.currency,ru.patient_reference,p.amount_minor::text,p.status::text,pa.iban_last4,p.requested_at,p.paid_at,COALESCE((SELECT sum(l.amount_minor) FROM reward_ledger l WHERE l.referral_user_id=p.referral_user_id AND l.currency=p.currency AND l.status='EFFECTIVE'),0)::text available_balance FROM payout_requests p JOIN payout_accounts pa ON pa.id=p.payout_account_id JOIN referral_users ru ON ru.id=p.referral_user_id`;
+type PayoutQueryRow={format:number;currency:Currency;id:string;patient_reference:string;amount_minor:string;status:string;iban_last4:string;requested_at:Date|string;paid_at:Date|string|null;available_balance:string};
+const payoutSelect=`SELECT p.id,p.currency,ru.patient_reference,p.amount_minor::text,p.status::text,pa.iban_last4,get_byte(pa.iban_encrypted,0) AS format,p.requested_at,p.paid_at,COALESCE((SELECT sum(l.amount_minor) FROM reward_ledger l WHERE l.referral_user_id=p.referral_user_id AND l.currency=p.currency AND l.status='EFFECTIVE'),0)::text available_balance FROM payout_requests p JOIN payout_accounts pa ON pa.id=p.payout_account_id JOIN referral_users ru ON ru.id=p.referral_user_id`;
 type FraudQueryRow={id:string;referral_id:string;type:FraudType;status:string;detail:unknown;created_at:Date|string;resolved_at:Date|string|null};
 const fraudSelect="SELECT f.id,f.referral_id,f.type,f.status::text,f.detail,f.created_at,f.resolved_at FROM fraud_flags f";
 type AuditQueryRow={id:string;actor:string;action:string;subject_type:string;subject_id:string|null;before_data:unknown;after_data:unknown;created_at:Date|string};
 
 function mapCampaign(row: Awaited<ReturnType<SqlExecutor["query"]>>["rows"][number] & Record<string, unknown>): CampaignRow { return { id:String(row.id),version:Number(row.version),name:String(row.name),active:Boolean(row.is_active),startsAt:date(row.starts_at as Date|string|null),endsAt:date(row.ends_at as Date|string|null),friendIncentiveMinor:money(row.friend_incentive_minor as string),referrerRewardMinor:money(row.referrer_reward_minor as string),holdingPeriodDays:Number(row.holding_period_days),qualificationEvent:String(row.qualification_event),createdAt:date(row.created_at as Date|string) as Date }; }
 function mapReferral(row: ReferralQueryRow): ReferralRow { return {id:row.id,currency:row.currency,voucherCurrency:row.voucher_currency,publicAttributionId:row.public_attribution_id,referrerReference:privacyReference(row.patient_reference,"Referrer"),referredReference:privacyReference(row.referred_patient_reference,"Friend"),campaignId:row.campaign_id,campaignVersion:row.campaign_version,friendIncentiveMinor:money(row.friend_incentive_minor),referrerRewardMinor:money(row.referrer_reward_minor),status:row.status,createdAt:date(row.created_at) as Date,qualifiedAt:date(row.qualified_at),payoutStatus:row.payout_status,fraudStatus:row.fraud_status}; }
-function mapPayout(row:PayoutQueryRow):PayoutRow{return{id:row.id,currency:row.currency,referrerReference:privacyReference(row.patient_reference,"Patient"),amountMinor:money(row.amount_minor),status:row.status,accountMask:`•••• ${row.iban_last4}`,requestedAt:date(row.requested_at) as Date,paidAt:date(row.paid_at),availableBalanceMinor:money(row.available_balance)}}
+function mapPayout(row:PayoutQueryRow):PayoutRow{return{id:row.id,currency:row.currency,referrerReference:privacyReference(row.patient_reference,"Patient"),amountMinor:money(row.amount_minor),status:row.status,destination:destinationLabel(row.format),accountMask:`•••• ${row.iban_last4}`,requestedAt:date(row.requested_at) as Date,paidAt:date(row.paid_at),availableBalanceMinor:money(row.available_balance)}}
 function mapFraud(row:FraudQueryRow):FraudRow{return{id:row.id,referralId:row.referral_id,type:row.type,status:row.status,detail:safeJson(row.detail),createdAt:date(row.created_at) as Date,resolvedAt:date(row.resolved_at)}}
 function mapAudit(row:AuditQueryRow):AuditRow{return{id:row.id,actor:row.actor,action:row.action,subjectType:row.subject_type,subjectId:row.subject_id,beforeData:row.before_data?safeJson(row.before_data):null,afterData:row.after_data?safeJson(row.after_data):null,createdAt:date(row.created_at) as Date}}
 
