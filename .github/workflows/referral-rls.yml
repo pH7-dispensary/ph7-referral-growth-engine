@@ -1,0 +1,28 @@
+name: Referral database RLS regression
+on:
+  pull_request:
+    paths:
+      - 'db/migrations/**'
+      - 'scripts/verify-referral-rls.sql'
+      - 'scripts/test-referral-rls-local.mjs'
+      - '.github/workflows/referral-rls.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test migrations in disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          harness="$(mktemp -d)"
+          npm install --prefix "$harness" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.4
+          cp scripts/test-referral-rls-local.mjs "$harness/"
+          node "$harness/test-referral-rls-local.mjs" "$GITHUB_WORKSPACE"
